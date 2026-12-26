@@ -1,0 +1,31 @@
+name: Problem or test report
+description: Something doesn't work, or you tried Murano on your Mac and want to tell how it went.
+body:
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      description: Apple menu, About This Mac. Reports from macOS 11 to 14 are especially useful.
+      placeholder: "12.7.6"
+    validations: { required: true }
+  - type: dropdown
+    id: chip
+    attributes:
+      label: Mac
+      options: [Apple silicon, Intel]
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: Murano version
+      description: Murano menu, About Murano.
+      placeholder: "0.9.0"
+    validations: { required: true }
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: |
+        For a problem: what you did, what you expected, what you saw. A screenshot helps. Reports are public, so leave out private addresses and data.
+        For a test: does it open, load pages, download a file, play a video, and bring the tabs back after quitting?
+    validations: { required: true }

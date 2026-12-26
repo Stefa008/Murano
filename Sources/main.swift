@@ -63,7 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func showHistory(_ sender: Any?) { PagesWindow.history.showWindow(sender) }
     @objc func showFavorites(_ sender: Any?) { PagesWindow.favorites.showWindow(sender) }
     @objc func openFavorite(_ sender: NSMenuItem) { (sender.representedObject as? URL).map(Tab.openInFront) }
-    @objc func reportProblem(_ sender: Any?) { Tab.openInFront(URL(string: "https://github.com/Stefa008/Murano/issues")!) }
+    @objc func reportProblem(_ sender: Any?) { Tab.openInFront(URL(string: "https://github.com/Stefa008/Murano/issues/new?template=report.yml")!) }
 
     @objc func openFile(_ sender: Any?) {
         let panel = NSOpenPanel()
