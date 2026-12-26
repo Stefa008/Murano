@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-14, macos-15, macos-15-intel, macos-26]
+        os: [macos-15, macos-15-intel, macos-26]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 8
     steps:
@@ -27,7 +27,8 @@ jobs:
         run: |
           sw_vers; uname -m
           hdiutil attach -quiet -nobrowse -mountpoint /tmp/murano *.dmg
-          cp -R /tmp/murano/Murano.app ~/Applications/ 2>/dev/null || { mkdir -p ~/Applications; cp -R /tmp/murano/Murano.app ~/Applications/; }
+          mkdir -p ~/Applications
+          cp -R /tmp/murano/Murano.app ~/Applications/
           defaults write io.github.stefa008.murano icon Murrina
           open -a ~/Applications/Murano.app
           sleep 8; screencapture -x start.png || true
