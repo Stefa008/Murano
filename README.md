@@ -7,7 +7,7 @@
   <img src="Screenshots/start-light.png" alt="A new tab with the Murano logo, a glass search field and favorite sites">
 </picture>
 
-**Alpha.** Expect bugs. So far it has only been tested on macOS 27.
+**Alpha.** Expect bugs. It has been tested on macOS 15, 26 and 27, but not yet on 11 to 14.
 
 ## What it does
 
