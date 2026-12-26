@@ -4,6 +4,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         if Tab.all.isEmpty { newWindow(nil) }
         NSApp.activate(ignoringOtherApps: true)
+        if let icon = AppIcon.saved { icon.apply() } else { chooseIcon(nil) }
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
@@ -30,6 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc func newWindow(_ sender: Any?) { Tab().showWindow(sender) }
     @objc func newPrivateWindow(_ sender: Any?) { Tab(store: .nonPersistent()).showWindow(sender) }
+    @objc func chooseIcon(_ sender: Any?) { IconPicker().run() }
     // Reached only when no browser window handles it first.
     @objc func newWindowForTab(_ sender: Any?) { newWindow(sender) }
 }
@@ -52,6 +54,7 @@ func makeMenu() -> NSMenu {
     }
     _ = menu("Murano", [
         item("About Murano", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
+        item("Choose Icon…", #selector(AppDelegate.chooseIcon(_:))),
         .separator(),
         item("Hide Murano", #selector(NSApplication.hide(_:)), "h"),
         item("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),

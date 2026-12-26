@@ -269,7 +269,7 @@ private extension NSToolbarItem.Identifier {
 
 extension Tab: NSToolbarDelegate {
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.back, .forward, .reload] + (isPrivate ? [.privacy] : []) + [.address, .newTab]
+        [.back, .forward, .reload] + (isPrivate ? [.privacy] : []) + [.space, .address, .space, .newTab]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -296,14 +296,18 @@ extension Tab: NSToolbarDelegate {
         case .privacy:
             item.label = "Private Window"
             item.view = NSImageView(image: NSImage(systemSymbolName: "eyeglasses", accessibilityDescription: "Private window")!)
+            item.minSize = NSSize(width: 40, height: 28)
+            item.maxSize = item.minSize
             item.toolTip = "Private window: history and cookies are forgotten when it closes"
             return item
         case .address:
             item.label = "Address"
-            item.view = addressField
+            if #available(macOS 26, *) { item.view = glassCapsule(around: addressField) } else { item.view = addressField }
             // Deprecated, but the only sizing that lets the field fill the toolbar without pushing out the buttons.
-            item.minSize = NSSize(width: 180, height: 28)
-            item.maxSize = NSSize(width: 4000, height: 28)
+            let height: CGFloat
+            if #available(macOS 26, *) { height = 36 } else { height = 28 }
+            item.minSize = NSSize(width: 180, height: height)
+            item.maxSize = NSSize(width: 4000, height: height)
             item.visibilityPriority = .high
             return item
         default: return nil
@@ -332,6 +336,31 @@ private final class AddressField: NSTextField {
         super.mouseDown(with: event)
         if currentEditor()?.selectedRange.length == 0 { selectText(nil) }
     }
+}
+
+/// Text fields don't become glass on their own, unlike toolbar buttons.
+@available(macOS 26, *)
+private func glassCapsule(around field: AddressField) -> NSView {
+    field.isBordered = false
+    field.drawsBackground = false
+    field.focusRingType = .none
+    field.translatesAutoresizingMaskIntoConstraints = false
+    let content = ClickToFocusView()
+    content.addSubview(field)
+    NSLayoutConstraint.activate([
+        field.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 14),
+        field.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -14),
+        field.centerYAnchor.constraint(equalTo: content.centerYAnchor),
+    ])
+    let glass = NSGlassEffectView()
+    glass.cornerRadius = 18
+    glass.contentView = content
+    return glass
+}
+
+/// Makes the capsule's padding clickable too, not only the line of text.
+private final class ClickToFocusView: NSView {
+    override func mouseDown(with event: NSEvent) { (subviews.first as? NSTextField)?.selectText(nil) }
 }
 
 extension Tab: NSTextFieldDelegate {

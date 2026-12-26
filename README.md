@@ -1,3 +1,5 @@
+<img src="Icons/Murano.svg" width="128" alt="Murano icon">
+
 # Murano
 
 A tiny web browser for macOS, built on the system WebKit. Liquid Glass on macOS 26 and later, the classic look back to Big Sur.
@@ -7,6 +9,7 @@ A tiny web browser for macOS, built on the system WebKit. Liquid Glass on macOS 
 - Under 1 MB, no dependencies, Intel and Apple Silicon
 - Native macOS tabs, one bar for addresses and search (DuckDuckGo)
 - Private windows
+- Two icons to choose from on first launch
 - Hidden tabs go to sleep after 10 minutes to free memory
 - Requires macOS 11.3 or later
 
