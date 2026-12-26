@@ -51,6 +51,35 @@ final class Library {
         save()
     }
 
+    /// Adds the pages that are not favorites yet, at the end. Returns how many.
+    func addFavorites(_ pages: [Page]) -> Int {
+        let known = Set(favorites.map(\.url))
+        let new = pages.filter { !known.contains($0.url) }
+        contents.favorites += new
+        save()
+        return new.count
+    }
+
+    func removeFavorites(_ urls: Set<URL>) {
+        contents.favorites.removeAll { urls.contains($0.url) }
+        save()
+    }
+
+    func renameFavorite(_ url: URL, to title: String) {
+        guard let index = favorites.firstIndex(where: { $0.url == url }) else { return }
+        contents.favorites[index].title = title
+        save()
+    }
+
+    /// Moves the pages, keeping their order, in front of the one now at the given position.
+    func moveFavorites(_ urls: Set<URL>, before index: Int) {
+        let moved = favorites.filter { urls.contains($0.url) }
+        let split = favorites.prefix(index).filter { !urls.contains($0.url) }.count
+        contents.favorites.removeAll { urls.contains($0.url) }
+        contents.favorites.insert(contentsOf: moved, at: split)
+        save()
+    }
+
     func forget(_ urls: Set<URL>) {
         contents.history.removeAll { urls.contains($0.url) }
         save()
@@ -71,10 +100,10 @@ final class Library {
         return Array((found.filter(isSite) + found.filter { !isSite($0) }).prefix(limit))
     }
 
-    /// The whole history if the text is blank.
-    func history(matching text: String) -> [Page] {
+    /// All of them if the text is blank.
+    func pages(_ pages: [Page], matching text: String) -> [Page] {
         let words = text.lowercased().split(separator: " ")
-        return history.filter { matches($0, words) }
+        return pages.filter { matches($0, words) }
     }
 
     private func matches(_ page: Page, _ words: [Substring]) -> Bool {

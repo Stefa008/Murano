@@ -7,7 +7,7 @@
   <img src="Screenshots/start-light.png" alt="A new tab with the Murano logo, a glass search field and favorite sites">
 </picture>
 
-**Alpha.** Expect bugs. It has been tested on macOS 15, 26 and 27, but not yet on 11 to 14.
+**Beta.** Expect some bugs. It has been tested on macOS 15, 26 and 27, but not yet on 11 to 14.
 
 ## What it does
 
@@ -15,7 +15,8 @@
 - **Tabs.** Native macOS tabs with site icons. Hidden ones go to sleep to free memory, and they all come back when you reopen the app.
 - **One bar for everything.** Addresses, search and suggestions from your own history and favorites. Nothing you type is sent anywhere until you press Return.
 - **Private.** Blocks common ads and trackers, with a switch for each site. Private windows forget their history and cookies when closed. History stays on your Mac.
-- **The rest of a browser.** Favorites, history, downloads with progress, find on page, zoom remembered for each site, printing, sharing, reopening closed tabs, Web Inspector.
+- **Your favorites.** Import them from any browser, rename and reorder them, export them.
+- **The rest of a browser.** History, saving pages, opening files, downloads with progress, find on page, zoom remembered for each site, printing, sharing, reopening closed tabs, Web Inspector.
 - **Five languages.** English, Italian, French, German and Spanish, following your Mac.
 - **Your choice.** Search engine, download folder, tab sleep, start-up and one of two app icons.
 
@@ -36,6 +37,7 @@ Not there: extensions, saved passwords, passkeys and sync.
 | ⌘N / ⇧⌘N | New window / private window | ⌘F | Find on page |
 | ⌘L | Address bar | ⌘+ / ⌘− / ⌘0 | Zoom |
 | ⌘1 … ⌘9 | Go to tab | ⌘-click | Open link in a background tab |
+| ⌘S / ⌘O | Save page / open file | ⌥⌘B | Show favorites |
 | ⇧⌘C | Copy address | ⌘, | Settings |
 
 ## Install

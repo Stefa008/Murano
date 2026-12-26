@@ -1,5 +1,6 @@
 import AppKit
 import WebKit
+import UniformTypeIdentifiers
 
 /// One browser tab. Each tab is a real NSWindow, so macOS provides the tab bar, tab overview and dragging,
 /// and draws the toolbar as Liquid Glass on macOS 26 and later.
@@ -30,6 +31,9 @@ final class Tab: NSWindowController {
     /// While true, page changes must not overwrite what the user is typing.
     private var isTyping = false
     private weak var findBar: FindBar?
+    private weak var linkStatus: LinkStatus?
+    /// Files are readable only here: the folder of the file the user opened.
+    private var openedFolder: URL?
     private let reloadItem = NSToolbarItem(itemIdentifier: .reload)
     private let downloadsItem = NSMenuToolbarItem(itemIdentifier: .downloads)
 
@@ -51,7 +55,7 @@ final class Tab: NSWindowController {
         window.tabbingIdentifier = isPrivate ? "private-\(ObjectIdentifier(store).hashValue)" : "normal"
         window.tabbingMode = .automatic
         if isPrivate { window.appearance = NSAppearance(named: .darkAqua) }
-        window.center()
+        if !window.setFrameUsingName(Tab.frameName) { window.center() }
 
         addressField.delegate = self
         addressField.onFocus = { [weak self] in self?.showAddress(full: true) }
@@ -75,6 +79,20 @@ final class Tab: NSWindowController {
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
+
+    private static let frameName = "Browser"
+
+    /// The browser window in front, if any.
+    static var front: Tab? { NSApp.orderedWindows.lazy.compactMap { $0.windowController as? Tab }.first }
+
+    static func openWindow(store: WKWebsiteDataStore = .default()) {
+        let tab = Tab(store: store)
+        // A little to the side, so the window behind stays visible.
+        if let behind = front?.window, !behind.styleMask.contains(.fullScreen) {
+            tab.window!.setFrame(behind.frame.offsetBy(dx: 24, dy: -24), display: false)
+        }
+        tab.showWindow(nil)
+    }
 
     private func showStartPage() {
         let page = StartPage(isPrivate: isPrivate) { [weak self] in self?.open($0) }
@@ -143,7 +161,13 @@ final class Tab: NSWindowController {
     private func load(_ url: URL) {
         failedURL = nil
         asleep = nil
-        (webView ?? attach(makeWebView())).load(URLRequest(url: url))
+        let webView = self.webView ?? attach(makeWebView())
+        if url.isFileURL {
+            openedFolder = url.deletingLastPathComponent()
+            webView.loadFileURL(url, allowingReadAccessTo: openedFolder!)
+        } else {
+            webView.load(URLRequest(url: url))
+        }
         refresh()
     }
 
@@ -190,6 +214,27 @@ final class Tab: NSWindowController {
         // Without a size WebKit prints blank pages.
         operation.view?.frame = webView.bounds
         operation.runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
+    }
+
+    /// Pages as a web archive, which keeps pictures and styles. Pictures, PDFs and videos as they are.
+    @objc func savePage(_ sender: Any?) {
+        guard let webView = webView, let url = webView.url, let window = window else { return }
+        webView.evaluateJavaScript("document.contentType") { type, _ in
+            guard (type as? String)?.contains("html") == true else {
+                return webView.startDownload(using: URLRequest(url: url)) { $0.delegate = Downloads.shared }
+            }
+            webView.createWebArchiveData { result in
+                guard case .success(let data) = result else { return NSSound.beep() }
+                let panel = NSSavePanel()
+                panel.allowedContentTypes = [.webArchive]
+                let title = webView.title ?? ""
+                panel.nameFieldStringValue = title.isEmpty ? displayName(for: url) : title.replacingOccurrences(of: "/", with: "-")
+                panel.beginSheetModal(for: window) {
+                    guard $0 == .OK, let file = panel.url else { return }
+                    do { try data.write(to: file, options: .atomic) } catch { NSApp.presentError(error) }
+                }
+            }
+        }
     }
 
     // MARK: Zoom
@@ -255,12 +300,21 @@ final class Tab: NSWindowController {
         if configuration.preferences.responds(to: Selector(("_setDeveloperExtrasEnabled:"))) {
             configuration.preferences.setValue(true, forKey: "developerExtrasEnabled")
         }
+        // The same for picture in picture.
+        if configuration.preferences.responds(to: Selector(("_setAllowsPictureInPictureMediaPlayback:"))) {
+            configuration.preferences.setValue(true, forKey: "allowsPictureInPictureMediaPlayback")
+        }
+        // Videos may start by themselves only without sound.
+        configuration.mediaTypesRequiringUserActionForPlayback = .audio
         return WKWebView(frame: .zero, configuration: configuration)
     }
 
     @discardableResult
     private func attach(_ webView: WKWebView) -> WKWebView {
         self.webView = webView
+        let status = LinkStatus()
+        status.watch(webView.configuration.userContentController)
+        linkStatus = status
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
@@ -274,6 +328,7 @@ final class Tab: NSWindowController {
             progressLine.leadingAnchor.constraint(equalTo: window!.contentView!.leadingAnchor),
             progressLine.heightAnchor.constraint(equalToConstant: 3), progressWidth,
         ])
+        status.add(to: window!.contentView!)
         startPage?.leave()
         startPage = nil
         window!.initialFirstResponder = webView
@@ -290,6 +345,7 @@ final class Tab: NSWindowController {
 
     private func detach() {
         findBar?.removeFromSuperview()
+        linkStatus?.removeFromSuperview()
         observers = []
         webView?.removeFromSuperview()
         webView = nil
@@ -516,6 +572,7 @@ extension Tab: NSWindowDelegate, NSUserInterfaceValidations {
         if !isPrivate, let page = currentPage { Tab.closed = Tab.closed.suffix(19) + [page.url] }
         detach()
         (asleep, failedURL) = (nil, nil)
+        window?.saveFrame(usingName: Tab.frameName)
         Tab.all.remove(self)
         Tab.saveSession()
     }
@@ -536,7 +593,7 @@ extension Tab: NSWindowDelegate, NSUserInterfaceValidations {
             return host != nil && Settings.blocksTrackers && !isPrivate
         case #selector(findNext(_:)), #selector(findPrevious(_:)): return findBar?.superview != nil
         case #selector(copyAddress(_:)), #selector(sharePage(_:)): return currentPage != nil
-        case #selector(printPage(_:)), #selector(showFind(_:)), #selector(reloadFromOrigin(_:)),
+        case #selector(printPage(_:)), #selector(savePage(_:)), #selector(showFind(_:)), #selector(reloadFromOrigin(_:)),
              #selector(zoomIn(_:)), #selector(zoomOut(_:)), #selector(zoomReset(_:)): return webView != nil
         case #selector(reloadPage(_:)), #selector(reloadOrStop(_:)): return webView != nil
         default: return true
@@ -638,14 +695,22 @@ extension Tab: WKNavigationDelegate {
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = action.request.url, let scheme = url.scheme?.lowercased() else { return decisionHandler(.cancel) }
         if action.shouldPerformDownload { return decisionHandler(.download) }
+        let isMain = action.targetFrame?.isMainFrame != false
+        // WebKit already stops websites from opening files; this keeps opened files inside their folder.
+        if url.isFileURL, let folder = openedFolder, url.standardizedFileURL.path.hasPrefix(folder.standardizedFileURL.path + "/") {
+            return decisionHandler(.allow)
+        }
+        // As the whole page, "data:" addresses are used to imitate other sites.
+        if isMain && scheme == "data" { return decisionHandler(.cancel) }
         guard ["http", "https", "about", "blob", "data"].contains(scheme) else {
             decisionHandler(.cancel)
             if scheme != "file" && scheme != "javascript" { offerToOpen(url) }
             return
         }
-        if action.navigationType == .linkActivated, action.modifierFlags.contains(.command) {
+        // 4 is the middle button.
+        if action.navigationType == .linkActivated, action.modifierFlags.contains(.command) || action.buttonNumber == 4 {
             decisionHandler(.cancel)
-            return addTab(url: url, inBackground: true)
+            return addTab(url: url, inBackground: !action.modifierFlags.contains(.shift))
         }
         if action.targetFrame?.isMainFrame == true { Blocker.apply(to: webView, host: url.host) }
         decisionHandler(.allow)
@@ -675,6 +740,12 @@ extension Tab: WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
+        download.delegate = Downloads.shared
+    }
+
+    /// "Download" in the context menu. Not in the public headers: without it WebKit drops those downloads.
+    @objc(_webView:contextMenuDidCreateDownload:)
+    func webView(_ webView: WKWebView, contextMenuDidCreate download: WKDownload) {
         download.delegate = Downloads.shared
     }
 
@@ -748,7 +819,9 @@ extension Tab: WKUIDelegate {
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         let tab = Tab(store: store)
-        // WebKit requires the view to use the configuration it passes in.
+        // WebKit requires the view to use the configuration it passes in, but this part would be shared with
+        // the page that opens it, and so would turning the blocker off.
+        configuration.userContentController = WKUserContentController()
         let popup = tab.attach(WKWebView(frame: .zero, configuration: configuration))
         add(tab)
         return popup

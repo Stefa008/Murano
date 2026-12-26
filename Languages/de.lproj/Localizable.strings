@@ -123,3 +123,16 @@
 "Murano is up to date" = "Murano ist aktuell";
 "Couldn’t check for new versions" = "Suche nach Updates fehlgeschlagen";
 "Check your internet connection and try again." = "Prüfe deine Internetverbindung und versuche es noch einmal.";
+"Favorites" = "Favoriten";
+"Search favorites" = "Favoriten durchsuchen";
+"Show Favorites" = "Favoriten anzeigen";
+"Import…" = "Importieren …";
+"Export…" = "Exportieren …";
+"Choose the bookmarks file exported from your other browser. In Safari: File, Export. In Chrome: Bookmark Manager, Export." = "Wähle die Lesezeichendatei, die du aus dem anderen Browser exportiert hast. In Safari: Ablage, Exportieren. In Chrome: Lesezeichenmanager, Exportieren.";
+"No bookmarks found in this file" = "Keine Lesezeichen in dieser Datei gefunden";
+"Favorites added: %d" = "Hinzugefügte Favoriten: %d";
+"Already there: %d" = "Bereits vorhanden: %d";
+"Open File…" = "Datei öffnen …";
+"Save As…" = "Sichern unter …";
+"Help" = "Hilfe";
+"Report a Problem…" = "Problem melden …";

@@ -1,5 +1,6 @@
 import AppKit
 import WebKit
+import UniformTypeIdentifiers
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     // Before any link that launched the app is opened, so the link gets its own tab in front.
@@ -15,7 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        urls.filter { ["http", "https"].contains($0.scheme?.lowercased()) }.forEach(Tab.openInFront)
+        urls.filter { ["http", "https", "file"].contains($0.scheme?.lowercased()) }.forEach(Tab.openInFront)
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
@@ -39,8 +40,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return alert.runModal() == .alertSecondButtonReturn
     }
 
-    @objc func newWindow(_ sender: Any?) { Tab().showWindow(sender) }
-    @objc func newPrivateWindow(_ sender: Any?) { Tab(store: .nonPersistent()).showWindow(sender) }
+    @objc func newWindow(_ sender: Any?) { Tab.openWindow() }
+    @objc func newPrivateWindow(_ sender: Any?) { Tab.openWindow(store: .nonPersistent()) }
     @objc func clearHistory(_ sender: Any?) {
         let alert = NSAlert()
         alert.messageText = tr("Clear history and website data?")
@@ -51,7 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Library.shared.clearHistory()
         Settings.zoom = [:]
         Tab.forgetClosed()
-        HistoryWindow.shared.reload()
+        PagesWindow.history.reload()
         WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
                                                 modifiedSince: .distantPast) {}
     }
@@ -59,12 +60,66 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidBecomeActive(_ notification: Notification) { Updates.checkIfDue() }
     @objc func checkForUpdates(_ sender: Any?) { Updates.check(quietly: false) }
     @objc func showSettings(_ sender: Any?) { SettingsWindow.shared.showWindow(sender) }
-    @objc func showHistory(_ sender: Any?) { HistoryWindow.shared.showWindow(sender) }
+    @objc func showHistory(_ sender: Any?) { PagesWindow.history.showWindow(sender) }
+    @objc func showFavorites(_ sender: Any?) { PagesWindow.favorites.showWindow(sender) }
+    @objc func openFavorite(_ sender: NSMenuItem) { (sender.representedObject as? URL).map(Tab.openInFront) }
+    @objc func reportProblem(_ sender: Any?) { Tab.openInFront(URL(string: "https://github.com/Stefa008/Murano/issues")!) }
+
+    @objc func openFile(_ sender: Any?) {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.html, .webArchive, .pdf, .image, .movie, .audio, .text]
+        panel.allowsMultipleSelection = true
+        if panel.runModal() == .OK { panel.urls.forEach(Tab.openInFront) }
+    }
+
+    @objc func importFavorites(_ sender: Any?) {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.html]
+        panel.message = tr("Choose the bookmarks file exported from your other browser. In Safari: File, Export. In Chrome: Bookmark Manager, Export.")
+        guard panel.runModal() == .OK, let file = panel.url else { return }
+        let alert = NSAlert()
+        do {
+            let pages = Bookmarks.read(String(decoding: try Data(contentsOf: file), as: UTF8.self))
+            let added = Library.shared.addFavorites(pages)
+            alert.messageText = pages.isEmpty ? tr("No bookmarks found in this file") : tr("Favorites added: %d", added)
+            if added < pages.count { alert.informativeText = tr("Already there: %d", pages.count - added) }
+        } catch {
+            alert.messageText = error.localizedDescription
+        }
+        Tab.all.forEach { $0.startPage?.reload() }
+        PagesWindow.favorites.reload()
+        alert.runModal()
+    }
+
+    @objc func exportFavorites(_ sender: Any?) {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.html]
+        panel.nameFieldStringValue = tr("Favorites")
+        guard panel.runModal() == .OK, let file = panel.url else { return }
+        do { try Data(Bookmarks.write(Library.shared.favorites).utf8).write(to: file, options: .atomic) } catch { NSApp.presentError(error) }
+    }
+
     @objc func reopenClosedTab(_ sender: Any?) { Tab.reopenClosed() }
 
     @objc func chooseIcon(_ sender: Any?) { IconPicker().run() }
     // Reached only when no browser window handles it first.
     @objc func openNewTab(_ sender: Any?) { newWindow(sender) }
+}
+
+/// The first favorites, under the commands of the Favorites menu.
+extension AppDelegate: NSMenuDelegate {
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.items.filter { $0.representedObject is URL }.forEach(menu.removeItem)
+        // shortcut: 30 of them, the rest are in the Favorites window.
+        for page in Library.shared.favorites.prefix(30) {
+            let title = page.title.isEmpty ? displayName(for: page.url) : page.title
+            let item = NSMenuItem(title: title.count > 60 ? title.prefix(59) + "…" : title, action: #selector(openFavorite(_:)), keyEquivalent: "")
+            item.representedObject = page.url
+            item.image = page.icon.flatMap(NSImage.init(data:)) ?? NSImage(systemSymbolName: "globe", accessibilityDescription: nil)
+            item.image?.size = NSSize(width: 16, height: 16)
+            menu.addItem(item)
+        }
+    }
 }
 
 func makeMenu() -> NSMenu {
@@ -106,9 +161,11 @@ func makeMenu() -> NSMenu {
         item(tr("New Window"), #selector(AppDelegate.newWindow(_:)), "n"),
         item(tr("New Private Window"), #selector(AppDelegate.newPrivateWindow(_:)), "n", [.command, .shift]),
         item(tr("Open Location…"), #selector(Tab.focusAddress(_:)), "l"),
+        item(tr("Open File…"), #selector(AppDelegate.openFile(_:)), "o"),
         item(tr("Reopen Closed Tab"), #selector(AppDelegate.reopenClosedTab(_:)), "t", [.command, .shift]),
         .separator(),
         item(tr("Copy Address"), #selector(Tab.copyAddress(_:)), "c", [.command, .shift]),
+        item(tr("Save As…"), #selector(Tab.savePage(_:)), "s"),
         item(tr("Share…"), #selector(Tab.sharePage(_:))),
         item(tr("Print…"), #selector(Tab.printPage(_:)), "p"),
         .separator(),
@@ -145,11 +202,17 @@ func makeMenu() -> NSMenu {
         item(tr("Back"), #selector(Tab.back(_:)), "["),
         item(tr("Forward"), #selector(Tab.forward(_:)), "]"),
         .separator(),
-        item(tr("Add to Favorites"), #selector(Tab.toggleFavorite(_:)), "d"),
-        .separator(),
         item(tr("Show History"), #selector(AppDelegate.showHistory(_:)), "y"),
         item(tr("Clear History…"), #selector(AppDelegate.clearHistory(_:))),
     ])
+    menu(tr("Favorites"), [
+        item(tr("Add to Favorites"), #selector(Tab.toggleFavorite(_:)), "d"),
+        item(tr("Show Favorites"), #selector(AppDelegate.showFavorites(_:)), "b", [.command, .option]),
+        .separator(),
+        item(tr("Import…"), #selector(AppDelegate.importFavorites(_:))),
+        item(tr("Export…"), #selector(AppDelegate.exportFavorites(_:))),
+        .separator(),
+    ]).delegate = delegate
     // AppKit adds the tab commands to this menu.
     NSApp.windowsMenu = menu(tr("Window"), [
         item(tr("Minimize"), #selector(NSWindow.performMiniaturize(_:)), "m"),
@@ -159,6 +222,8 @@ func makeMenu() -> NSMenu {
         item.tag = number
         return item
     })
+    // AppKit adds the search field that finds commands.
+    NSApp.helpMenu = menu(tr("Help"), [item(tr("Report a Problem…"), #selector(AppDelegate.reportProblem(_:)))])
     return bar
 }
 

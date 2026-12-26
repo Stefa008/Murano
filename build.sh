@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 rm -rf build
 mkdir -p build/Murano.app/Contents/MacOS build/Murano.app/Contents/Resources
 
-swiftc -swift-version 5 Sources/Address.swift Sources/Library.swift Sources/Release.swift Tests/main.swift -o build/tests
+swiftc -swift-version 5 Sources/Address.swift Sources/Library.swift Sources/Release.swift Sources/Bookmarks.swift Tests/main.swift -o build/tests
 build/tests
 
 compile() { swiftc -O -swift-version 5 -target "$1-apple-macosx11.3" Sources/*.swift -o "build/Murano-$1"; }
@@ -27,6 +27,6 @@ version=$(plutil -extract CFBundleShortVersionString raw Info.plist)
 mkdir build/dmg
 cp -R build/Murano.app build/dmg/
 ln -s /Applications build/dmg/Applications
-hdiutil create -quiet -volname Murano -srcfolder build/dmg -format UDZO "build/Murano-$version-alpha.dmg"
+hdiutil create -quiet -volname Murano -srcfolder build/dmg -format UDZO "build/Murano-$version.dmg"
 rm -r build/dmg
 ls -lh build/*.dmg

@@ -60,7 +60,7 @@ enum Updates {
     /// On a browser window when there is one, so the rest of the app stays usable.
     private static func show(_ alert: NSAlert, then done: @escaping (NSApplication.ModalResponse) -> Void = { _ in }) {
         // Not `mainWindow`: that is nil if the user moved to another app while waiting for the answer.
-        if let window = NSApp.orderedWindows.first(where: { $0.windowController is Tab }), window.attachedSheet == nil {
+        if let window = Tab.front?.window, window.attachedSheet == nil {
             alert.beginSheetModal(for: window, completionHandler: done)
         } else {
             done(alert.runModal())

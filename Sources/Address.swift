@@ -53,6 +53,7 @@ private func search(_ text: String) -> URL? {
 
 /// What the address bar shows while not editing: the site's name, which is what tells a real site from a fake one.
 func displayName(for url: URL) -> String {
+    if url.isFileURL { return url.lastPathComponent }
     guard let host = url.host, url.scheme == "https" || url.scheme == "http" else {
         return url.absoluteString == "about:blank" ? "" : url.absoluteString
     }

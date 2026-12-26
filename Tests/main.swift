@@ -44,7 +44,7 @@ expect(library.history.map(\.title) == ["Swift news", "Swift.org"], "history is 
 expect(library.suggestions(for: "swift").map(\.title) == ["Swift.org", "Swift news"], "site names rank first")
 expect(library.suggestions(for: "news swift").count == 1, "every word must match")
 expect(library.suggestions(for: " ").isEmpty, "blank text suggests nothing")
-expect(library.history(matching: "").count == 2 && library.history(matching: "org").map(\.title) == ["Swift.org"], "history search")
+expect(library.pages(library.history, matching: "").count == 2 && library.pages(library.history, matching: "org").map(\.title) == ["Swift.org"], "history search")
 library.forget([URL(string: "https://swift.org/")!])
 expect(library.history.map(\.title) == ["Swift news"], "one page can be forgotten")
 library.toggleFavorite(Page(url: URL(string: "https://a.example/")!, title: "A"))
@@ -60,6 +60,31 @@ for engine in SearchEngine.allCases {
     expect(destination(for: "a b")!.absoluteString.hasSuffix("?q=a%20b"), "\(engine.rawValue) receives the search")
 }
 UserDefaults.standard.removeObject(forKey: SearchEngine.key)
+
+let exported = """
+    <DT><H3>Folder</H3><DL><p>
+    <DT><A HREF="https://a.example/?x=1&amp;y=2" ADD_DATE="1" ICON="data:image/png;base64,AA">A &amp; B &lt;3</A>
+    <dt><a href="https://b.example/">B
+    </a><DT><A HREF="https://b.example/">B again</A>
+    <DT><A HREF="javascript:alert(1)">Script</A><DT><A HREF="https://user:pw@c.example/">Secret</A><DT><A HREF="file:///etc/passwd">File</A>
+    """
+let read = Bookmarks.read(exported)
+expect(read.map(\.title) == ["A & B <3", "B"] && read[0].url.absoluteString == "https://a.example/?x=1&y=2", "bookmarks are read once, without scripts or passwords")
+expect(Bookmarks.read(Bookmarks.write(read)) == read, "exported favorites can be imported again")
+let shelfFolder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+let shelf = Library(file: shelfFolder.appendingPathComponent("library.json"))
+let four = ["1", "2", "3", "4"].map { Page(url: URL(string: "https://\($0).example/")!, title: $0) }
+expect(shelf.addFavorites(four) == 4 && shelf.addFavorites(four) == 0, "favorites are added once")
+shelf.moveFavorites([four[0].url], before: 3)
+expect(shelf.favorites.map(\.title) == ["2", "3", "1", "4"], "a favorite moves down")
+shelf.moveFavorites([four[3].url, four[0].url], before: 0)
+expect(shelf.favorites.map(\.title) == ["1", "4", "2", "3"], "favorites move up together")
+shelf.moveFavorites([four[0].url], before: 4)
+expect(shelf.favorites.map(\.title) == ["4", "2", "3", "1"], "a favorite moves to the end")
+shelf.renameFavorite(four[1].url, to: "Two")
+shelf.removeFavorites([four[2].url])
+expect(shelf.favorites.map(\.title) == ["4", "Two", "1"], "favorites are renamed and removed")
+try! FileManager.default.removeItem(at: shelfFolder)
 
 func releases(_ tags: String...) -> Data {
     let list = tags.map { "{\"tag_name\":\"\($0)\",\"html_url\":\"https://github.com/Stefa008/Murano/releases/tag/\($0)\"}" }

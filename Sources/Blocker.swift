@@ -7,7 +7,7 @@ enum Blocker {
 
     // shortcut: a short hand-kept list, switch to a converted EasyList if it misses too much.
     // Raise the version whenever the list changes: compiled lists are cached under this name.
-    private static let version = "blocker-1"
+    private static let version = "blocker-2"
     private static let domains = """
         doubleclick.net googlesyndication.com googleadservices.com google-analytics.com googletagmanager.com \
         googletagservices.com adservice.google.com 2mdn.net amazon-adsystem.com adnxs.com adsrvr.org criteo.com criteo.net \
@@ -17,7 +17,17 @@ enum Blocker {
         rlcdn.com bluekai.com demdex.net omtrdc.net everesttech.net krxd.net exelator.com agkn.com tapad.com crwdcntrl.net \
         scorecardresearch.com quantserve.com chartbeat.com chartbeat.net hotjar.com fullstory.com mouseflow.com \
         crazyegg.com mixpanel.com amplitude.com segment.io clarity.ms bat.bing.com ads-twitter.com analytics.tiktok.com \
-        px.ads.linkedin.com ct.pinterest.com mc.yandex.ru zedo.com popads.net propellerads.com revcontent.com mgid.com
+        px.ads.linkedin.com ct.pinterest.com mc.yandex.ru zedo.com popads.net propellerads.com revcontent.com mgid.com \
+        adcolony.com applovin.com adjust.com appsflyer.com branch.io kochava.com singular.net unityads.unity3d.com inmobi.com \
+        mopub.com smaato.net vungle.com adtelligent.com adkernel.com admanmedia.com betweendigital.com conversantmedia.com \
+        dotomi.com emxdgt.com improvedigital.com 360yield.com infolinks.com intentiq.com liadm.com live.rezync.com \
+        mathtag.com mediawallahscript.com nativo.com onetag-sys.com permutive.com postrelease.com richaudience.com \
+        rfihub.com seedtag.com simpli.fi sitescout.com smaato.com stackadapt.com synacor.com teads.com tribalfusion.com \
+        triplelift.com turn.com undertone.com unrulymedia.com w55c.net yieldlab.net yieldlove.com zemanta.com id5-sync.com \
+        eyeota.net bounceexchange.com heapanalytics.com inspectlet.com luckyorange.com mouseflow.com parsely.com \
+        smartlook.com statcounter.com webtrends.com webtrekk.net xiti.com imrworldwide.com histats.com hs-analytics.net \
+        nr-data.net plausible.io matomo.cloud snowplowanalytics.com tealiumiq.com adsco.re exoclick.com juicyads.com \
+        trafficjunky.net popcash.net hilltopads.net adcash.com adsterra.com clickadu.com
         """.split(separator: " ")
 
     private static var json: String {
