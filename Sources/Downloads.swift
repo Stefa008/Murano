@@ -1,7 +1,7 @@
 import AppKit
 import WebKit
 
-/// Saves downloads to ~/Downloads and lists them in the toolbar. Shared, so a download survives closing its tab.
+/// Saves downloads to the chosen folder and lists them in the toolbar. Shared, so a download survives closing its tab.
 final class Downloads: NSObject, WKDownloadDelegate, NSMenuDelegate {
     static let shared = Downloads()
 
@@ -28,7 +28,7 @@ final class Downloads: NSObject, WKDownloadDelegate, NSMenuDelegate {
 
     func download(_ download: WKDownload, decideDestinationUsing response: URLResponse,
                   suggestedFilename: String, completionHandler: @escaping (URL?) -> Void) {
-        let folder = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+        let folder = Settings.downloadFolder
         // The name comes from the server: keep only its last component.
         var name = (suggestedFilename as NSString).lastPathComponent
         if ["", ".", "..", "/"].contains(name) { name = "download" }

@@ -4,6 +4,7 @@ struct Page: Codable, Equatable {
     var url: URL
     var title: String
     var icon: Data?
+    var visited: Date?
 }
 
 /// History and favorites, kept in one file on this Mac.
@@ -37,7 +38,7 @@ final class Library {
         // Addresses with a password in them must not be written down.
         guard ["http", "https"].contains(url.scheme), url.user == nil, url.password == nil else { return }
         contents.history.removeAll { $0.url == url }
-        contents.history.insert(Page(url: url, title: title), at: 0)
+        contents.history.insert(Page(url: url, title: title, visited: Date()), at: 0)
         // shortcut: the whole file is rewritten on every visit, move to SQLite if history must hold more than this.
         contents.history = Array(contents.history.prefix(1000))
         save()
@@ -47,6 +48,11 @@ final class Library {
 
     func toggleFavorite(_ page: Page) {
         if isFavorite(page.url) { contents.favorites.removeAll { $0.url == page.url } } else { contents.favorites.append(page) }
+        save()
+    }
+
+    func forget(_ urls: Set<URL>) {
+        contents.history.removeAll { urls.contains($0.url) }
         save()
     }
 
@@ -60,12 +66,20 @@ final class Library {
         let words = text.lowercased().split(separator: " ")
         guard !words.isEmpty else { return [] }
         var seen = Set<URL>()
-        let found = (favorites + history).filter { page in
-            let haystack = (page.title + " " + page.url.absoluteString).lowercased()
-            return words.allSatisfy { haystack.contains($0) } && seen.insert(page.url).inserted
-        }
+        let found = (favorites + history).filter { matches($0, words) && seen.insert($0.url).inserted }
         let isSite = { (page: Page) in displayName(for: page.url).lowercased().hasPrefix(words[0]) }
         return Array((found.filter(isSite) + found.filter { !isSite($0) }).prefix(limit))
+    }
+
+    /// The whole history if the text is blank.
+    func history(matching text: String) -> [Page] {
+        let words = text.lowercased().split(separator: " ")
+        return history.filter { matches($0, words) }
+    }
+
+    private func matches(_ page: Page, _ words: [Substring]) -> Bool {
+        let haystack = (page.title + " " + page.url.absoluteString).lowercased()
+        return words.allSatisfy { haystack.contains($0) }
     }
 
     private func save() {

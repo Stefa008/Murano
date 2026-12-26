@@ -6,11 +6,6 @@ import WebKit
 final class Tab: NSWindowController {
     private(set) static var all: Set<Tab> = []
 
-    /// Seconds a hidden tab stays loaded. Override: `defaults write io.github.stefa008.murano sleepAfter 60`.
-    private static let sleepAfter: TimeInterval = {
-        let seconds = UserDefaults.standard.double(forKey: "sleepAfter")
-        return seconds > 0 ? seconds : 600
-    }()
     /// Sites sniff the Safari version; the installed Safari matches the system WebKit.
     private static let userAgentSuffix: String = {
         let version = Bundle(path: "/Applications/Safari.app")?.infoDictionary?["CFBundleShortVersionString"] as? String
@@ -33,6 +28,7 @@ final class Tab: NSWindowController {
     private var icon: (data: Data, image: NSImage)?
     /// While true, page changes must not overwrite what the user is typing.
     private var isTyping = false
+    private weak var findBar: FindBar?
     private let reloadItem = NSToolbarItem(itemIdentifier: .reload)
     private let downloadsItem = NSMenuToolbarItem(itemIdentifier: .downloads)
 
@@ -148,6 +144,100 @@ final class Tab: NSWindowController {
         refresh()
     }
 
+    /// Opens a page in the frontmost normal window, or in a new one.
+    static func openInFront(_ url: URL) {
+        let front = NSApp.orderedWindows.lazy.compactMap { $0.windowController as? Tab }.first { !$0.isPrivate }
+        if let front = front { front.addTab(url: url) } else { Tab(url: url).showWindow(nil) }
+    }
+
+    /// Pages of recently closed tabs, last closed at the end. Never from private windows.
+    private(set) static var closed: [URL] = []
+
+    static func reopenClosed() {
+        if let url = closed.popLast() { openInFront(url) }
+    }
+
+    static func forgetClosed() { closed = [] }
+
+    /// ⌘1 to ⌘8 pick a tab by position, ⌘9 picks the last one.
+    @objc func selectTab(_ sender: NSMenuItem) {
+        guard let tabs = window?.tabGroup?.windows, !tabs.isEmpty else { return }
+        let index = sender.tag == 9 ? tabs.count - 1 : sender.tag - 1
+        if tabs.indices.contains(index) { tabs[index].makeKeyAndOrderFront(nil) }
+    }
+
+    @objc func reloadFromOrigin(_ sender: Any?) {
+        if failedURL == nil { webView?.reloadFromOrigin() } else { reloadPage(sender) }
+    }
+
+    @objc func copyAddress(_ sender: Any?) {
+        guard let page = currentPage else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(page.url.absoluteString, forType: .string)
+    }
+
+    @objc func sharePage(_ sender: Any?) {
+        guard let page = currentPage else { return }
+        NSSharingServicePicker(items: [page.url]).show(relativeTo: addressField.bounds, of: addressField, preferredEdge: .minY)
+    }
+
+    @objc func printPage(_ sender: Any?) {
+        guard let webView = webView, let window = window else { return }
+        let operation = webView.printOperation(with: .shared)
+        // Without a size WebKit prints blank pages.
+        operation.view?.frame = webView.bounds
+        operation.runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
+    }
+
+    // MARK: Zoom
+
+    @objc func zoomIn(_ sender: Any?) { zoom(to: (webView?.pageZoom ?? 1) + 0.1) }
+    @objc func zoomOut(_ sender: Any?) { zoom(to: (webView?.pageZoom ?? 1) - 0.1) }
+    @objc func zoomReset(_ sender: Any?) { zoom(to: 1) }
+
+    /// Remembered for each site, except in private windows.
+    private func zoom(to value: CGFloat) {
+        guard let webView = webView else { return }
+        let value = (min(max(value, 0.5), 3) * 10).rounded() / 10
+        webView.pageZoom = value
+        if !isPrivate, let host = webView.url?.host { Settings.zoom[host] = value == 1 ? nil : Double(value) }
+    }
+
+    // MARK: Find
+
+    @objc func showFind(_ sender: Any?) {
+        guard let webView = webView, let content = window?.contentView else { return }
+        if let bar = findBar, bar.superview != nil { return bar.focus() }
+        let bar = FindBar(webView: webView)
+        content.addSubview(bar)
+        NSLayoutConstraint.activate([
+            bar.topAnchor.constraint(equalTo: (window!.contentLayoutGuide as! NSLayoutGuide).topAnchor, constant: 10),
+            bar.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -20),
+        ])
+        findBar = bar
+        bar.focus()
+    }
+
+    @objc func findNext(_ sender: Any?) { findBar?.findNext(sender) }
+    @objc func findPrevious(_ sender: Any?) { findBar?.findPrevious(sender) }
+
+    // MARK: Blocker
+
+    func applyBlocker() {
+        if let webView = webView { Blocker.apply(to: webView, host: webView.url?.host) }
+    }
+
+    @objc func toggleBlocker(_ sender: Any?) {
+        guard let host = webView?.url?.host else { return }
+        if Settings.unblockedSites.contains(host) {
+            Settings.unblockedSites.removeAll { $0 == host }
+        } else {
+            Settings.unblockedSites.append(host)
+        }
+        applyBlocker()
+        reloadPage(sender)
+    }
+
     // MARK: Web view
 
     private func makeWebView() -> WKWebView {
@@ -156,6 +246,10 @@ final class Tab: NSWindowController {
         configuration.applicationNameForUserAgent = Tab.userAgentSuffix
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         if #available(macOS 12.3, *) { configuration.preferences.isElementFullscreenEnabled = true }
+        // "Inspect Element" in the context menu. Not in the public headers, so check before relying on it.
+        if configuration.preferences.responds(to: Selector(("_setDeveloperExtrasEnabled:"))) {
+            configuration.preferences.setValue(true, forKey: "developerExtrasEnabled")
+        }
         return WKWebView(frame: .zero, configuration: configuration)
     }
 
@@ -185,6 +279,7 @@ final class Tab: NSWindowController {
     }
 
     private func detach() {
+        findBar?.removeFromSuperview()
         observers = []
         webView?.removeFromSuperview()
         webView = nil
@@ -297,7 +392,7 @@ final class Tab: NSWindowController {
 
     /// Reopens the saved tabs asleep, so only the visible ones load.
     static func restoreSession() {
-        guard let data = UserDefaults.standard.data(forKey: "session"),
+        guard Settings.reopensTabs, let data = UserDefaults.standard.data(forKey: "session"),
               let saved = try? JSONDecoder().decode([SavedWindow].self, from: data) else { return }
         for window in saved {
             let tabs = window.tabs.map(Tab.init(sleeping:))
@@ -334,7 +429,8 @@ final class Tab: NSWindowController {
 
     private func scheduleSleep() {
         cancelSleep()
-        perform(#selector(sleepIfIdle), with: nil, afterDelay: Tab.sleepAfter)
+        if Settings.sleepAfter < 0 { return }
+        perform(#selector(sleepIfIdle), with: nil, afterDelay: Settings.sleepAfter)
     }
 
     private func cancelSleep() {
@@ -348,7 +444,7 @@ final class Tab: NSWindowController {
 
     /// Frees the memory of a hidden tab, unless that would interrupt the page or lose typed text.
     @objc private func sleepIfIdle() {
-        guard isBehindAnotherTab, let webView = webView, let url = webView.url, failedURL == nil else { return }
+        guard Settings.sleepAfter > 0, isBehindAnotherTab, let webView = webView, let url = webView.url, failedURL == nil else { return }
         if #available(macOS 12, *), webView.cameraCaptureState != .none || webView.microphoneCaptureState != .none {
             return scheduleSleep()
         }
@@ -397,6 +493,7 @@ extension Tab: NSWindowDelegate, NSUserInterfaceValidations {
     func windowWillClose(_ notification: Notification) {
         cancelSleep()
         suggestions.hide()
+        if !isPrivate, let page = currentPage { Tab.closed = Tab.closed.suffix(19) + [page.url] }
         detach()
         (asleep, failedURL) = (nil, nil)
         Tab.all.remove(self)
@@ -413,6 +510,14 @@ extension Tab: NSWindowDelegate, NSUserInterfaceValidations {
             let isFavorite = url.map(Library.shared.isFavorite) == true
             (item as? NSMenuItem)?.title = isFavorite ? "Remove from Favorites" : "Add to Favorites"
             return url != nil
+        case #selector(toggleBlocker(_:)):
+            let host = webView?.url?.host
+            (item as? NSMenuItem)?.state = host.map(Settings.unblockedSites.contains) == false ? .on : .off
+            return host != nil && Settings.blocksTrackers && !isPrivate
+        case #selector(findNext(_:)), #selector(findPrevious(_:)): return findBar?.superview != nil
+        case #selector(copyAddress(_:)), #selector(sharePage(_:)): return currentPage != nil
+        case #selector(printPage(_:)), #selector(showFind(_:)), #selector(reloadFromOrigin(_:)),
+             #selector(zoomIn(_:)), #selector(zoomOut(_:)), #selector(zoomReset(_:)): return webView != nil
         case #selector(reloadPage(_:)), #selector(reloadOrStop(_:)): return webView != nil
         default: return true
         }
@@ -522,6 +627,7 @@ extension Tab: WKNavigationDelegate {
             decisionHandler(.cancel)
             return addTab(url: url, inBackground: true)
         }
+        if action.targetFrame?.isMainFrame == true { Blocker.apply(to: webView, host: url.host) }
         decisionHandler(.allow)
     }
 
@@ -556,6 +662,7 @@ extension Tab: WKNavigationDelegate {
         // The error page itself commits as about:blank.
         if webView.url?.absoluteString != "about:blank" { failedURL = nil }
         icon = nil
+        webView.pageZoom = CGFloat(webView.url?.host.flatMap { Settings.zoom[$0] } ?? 1)
         refresh()
         Tab.saveSession()
     }
@@ -578,6 +685,35 @@ extension Tab: WKNavigationDelegate {
             return refresh()
         }
         showError(error.localizedDescription, for: error.userInfo[NSURLErrorFailingURLErrorKey] as? URL)
+    }
+
+    /// Asks for the name and password of sites that use the browser's own login box.
+    func webView(_ webView: WKWebView, didReceive challenge: URLAuthenticationChallenge,
+                 completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        let space = challenge.protectionSpace
+        let methods = [NSURLAuthenticationMethodHTTPBasic, NSURLAuthenticationMethodHTTPDigest, NSURLAuthenticationMethodNTLM]
+        guard methods.contains(space.authenticationMethod), let window = window else {
+            return completionHandler(.performDefaultHandling, nil)
+        }
+        let name = NSTextField(), password = NSSecureTextField()
+        name.placeholderString = "Name"
+        password.placeholderString = "Password"
+        let fields = NSStackView(views: [name, password])
+        fields.orientation = .vertical
+        fields.frame = NSRect(x: 0, y: 0, width: 240, height: 56)
+        for field in [name, password] { field.widthAnchor.constraint(equalToConstant: 240).isActive = true }
+        let alert = NSAlert()
+        alert.messageText = "Sign in to \(space.host)"
+        alert.informativeText = (challenge.previousFailureCount > 0 ? "The name or password was wrong. " : "")
+            + (space.receivesCredentialSecurely ? "" : "Your password will be sent without encryption.")
+        alert.accessoryView = fields
+        alert.addButton(withTitle: "Sign In")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = name
+        alert.beginSheetModal(for: window) {
+            guard $0 == .alertFirstButtonReturn else { return completionHandler(.performDefaultHandling, nil) }
+            completionHandler(.useCredential, URLCredential(user: name.stringValue, password: password.stringValue, persistence: .forSession))
+        }
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {

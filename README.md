@@ -1,26 +1,43 @@
-<img src="Icons/Murano.svg" width="128" alt="Murano icon">
+<p align="center"><img src="Icons/Murano.svg" width="128" alt="Murano icon"></p>
+<h1 align="center">Murano</h1>
+<p align="center">A tiny web browser for macOS, built on the system WebKit.<br>Liquid Glass on macOS 26 and later, the classic look back to Big Sur.</p>
 
-# Murano
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="Screenshots/start-dark.png">
+  <img src="Screenshots/start-light.png" alt="A new tab with the Murano logo, a glass search field and favorite sites">
+</picture>
 
-A tiny web browser for macOS, built on the system WebKit. Liquid Glass on macOS 26 and later, the classic look back to Big Sur.
+**Alpha.** Expect bugs. So far it has only been tested on macOS 27.
 
-**Alpha.** Expect missing features and bugs.
+## What it does
 
-- About 1 MB, no dependencies, Intel and Apple Silicon
-- Native macOS tabs with site icons, reopened when you come back
-- One bar for addresses and search (DuckDuckGo), with suggestions from your own history and favorites. Nothing you type is sent anywhere until you press Return
-- New tab page with your favorites (⌘D adds a page)
-- Download progress in the toolbar
-- Private windows
-- Two icons to choose from on first launch
-- Hidden tabs go to sleep after 10 minutes to free memory
-- Requires macOS 11.3 or later
+- **Small.** About 1 MB, no dependencies, Intel and Apple Silicon.
+- **Tabs.** Native macOS tabs with site icons. Hidden ones go to sleep to free memory, and they all come back when you reopen the app.
+- **One bar for everything.** Addresses, search and suggestions from your own history and favorites. Nothing you type is sent anywhere until you press Return.
+- **Private.** Blocks common ads and trackers, with a switch for each site. Private windows forget their history and cookies when closed. History stays on your Mac.
+- **The rest of a browser.** Favorites, history, downloads with progress, find on page, zoom remembered for each site, printing, sharing, reopening closed tabs, Web Inspector.
+- **Your choice.** Search engine, download folder, tab sleep, start-up and one of two app icons.
 
-Not there yet: find in page, zoom, a history window, extensions.
+![The Venetian glass article on Wikipedia, with find on page open](Screenshots/page.png)
+
+<img src="Screenshots/settings.png" width="480" alt="The Settings window">
+
+Not there: extensions, saved passwords, passkeys and sync.
+
+## Shortcuts
+
+| Keys | Action | Keys | Action |
+|---|---|---|---|
+| ⌘T | New tab | ⌘D | Add to favorites |
+| ⇧⌘T | Reopen closed tab | ⌘Y | History |
+| ⌘N / ⇧⌘N | New window / private window | ⌘F | Find on page |
+| ⌘L | Address bar | ⌘+ / ⌘− / ⌘0 | Zoom |
+| ⌘1 … ⌘9 | Go to tab | ⌘-click | Open link in a background tab |
+| ⇧⌘C | Copy address | ⌘, | Settings |
 
 ## Install
 
-Open the disk image and drag Murano to Applications. The app is not notarized by Apple, so macOS blocks the first launch:
+Needs macOS 11.3 or later. Open the disk image and drag Murano to Applications. The app is not notarized by Apple, so macOS blocks the first launch:
 
 - **macOS 15 and later:** try to open it once, then go to System Settings → Privacy & Security and click **Open Anyway**.
 - **macOS 11 to 14:** Control-click the app, choose **Open**, then **Open** again.
@@ -37,4 +54,4 @@ This runs the tests and creates `build/Murano.app` and the disk image.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The page screenshot shows [Venetian glass](https://en.wikipedia.org/wiki/Venetian_glass) from Wikipedia, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Site icons belong to their owners.

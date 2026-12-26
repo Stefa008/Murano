@@ -26,8 +26,25 @@ private func address(_ text: String) -> URL? {
     return parts.url
 }
 
+enum SearchEngine: String, CaseIterable {
+    case duckDuckGo = "DuckDuckGo", google = "Google", bing = "Bing", brave = "Brave Search", ecosia = "Ecosia"
+
+    static let key = "searchEngine"
+    static var current: SearchEngine { UserDefaults.standard.string(forKey: key).flatMap(SearchEngine.init) ?? .duckDuckGo }
+
+    fileprivate var address: String {
+        switch self {
+        case .duckDuckGo: return "https://duckduckgo.com/"
+        case .google: return "https://www.google.com/search"
+        case .bing: return "https://www.bing.com/search"
+        case .brave: return "https://search.brave.com/search"
+        case .ecosia: return "https://www.ecosia.org/search"
+        }
+    }
+}
+
 private func search(_ text: String) -> URL? {
-    var parts = URLComponents(string: "https://duckduckgo.com/")!
+    var parts = URLComponents(string: SearchEngine.current.address)!
     parts.queryItems = [URLQueryItem(name: "q", value: text)]
     // URLComponents leaves "+" alone, but servers read it as a space.
     parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")

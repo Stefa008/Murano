@@ -120,7 +120,8 @@ private final class FavoriteButton: NSButton {
         let icon = page.icon.flatMap(NSImage.init(data:))
         let letter = displayName(for: page.url).prefix(1).uppercased()
         return NSImage(size: NSSize(width: 56, height: 56), flipped: false) { rect in
-            NSColor.labelColor.withAlphaComponent(0.09).setFill()
+            // Site icons are drawn for light backgrounds: black ones would vanish on a dark tile.
+            (icon == nil ? NSColor.labelColor.withAlphaComponent(0.09) : NSColor.white.withAlphaComponent(0.9)).setFill()
             NSBezierPath(roundedRect: rect, xRadius: 14, yRadius: 14).fill()
             if let icon = icon {
                 icon.draw(in: rect.insetBy(dx: 12, dy: 12))
