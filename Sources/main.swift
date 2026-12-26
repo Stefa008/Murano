@@ -1,0 +1,101 @@
+import AppKit
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        if Tab.all.isEmpty { newWindow(nil) }
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls where ["http", "https"].contains(url.scheme?.lowercased()) {
+            let current = (NSApp.mainWindow ?? NSApp.orderedWindows.first { $0.windowController is Tab })?.windowController as? Tab
+            if let current = current, !current.isPrivate { current.addTab(url: url) } else { Tab(url: url).showWindow(nil) }
+        }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if Tab.all.isEmpty { newWindow(nil) }
+        return true
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard Downloads.shared.isActive else { return .terminateNow }
+        let alert = NSAlert()
+        alert.messageText = "Quit and cancel downloads?"
+        alert.informativeText = "Some downloads are still in progress."
+        alert.addButton(withTitle: "Keep Downloading")
+        alert.addButton(withTitle: "Quit")
+        return alert.runModal() == .alertSecondButtonReturn ? .terminateNow : .terminateCancel
+    }
+
+    @objc func newWindow(_ sender: Any?) { Tab().showWindow(sender) }
+    @objc func newPrivateWindow(_ sender: Any?) { Tab(store: .nonPersistent()).showWindow(sender) }
+    // Reached only when no browser window handles it first.
+    @objc func newWindowForTab(_ sender: Any?) { newWindow(sender) }
+}
+
+func makeMenu() -> NSMenu {
+    let bar = NSMenu()
+    func menu(_ title: String, _ items: [NSMenuItem]) -> NSMenu {
+        let menu = NSMenu(title: title)
+        items.forEach(menu.addItem)
+        let holder = NSMenuItem()
+        holder.submenu = menu
+        bar.addItem(holder)
+        return menu
+    }
+    func item(_ title: String, _ action: Selector, _ key: String = "",
+              _ modifiers: NSEvent.ModifierFlags = .command) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        item.keyEquivalentModifierMask = modifiers
+        return item
+    }
+    _ = menu("Murano", [
+        item("About Murano", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
+        .separator(),
+        item("Hide Murano", #selector(NSApplication.hide(_:)), "h"),
+        item("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),
+        item("Show All", #selector(NSApplication.unhideAllApplications(_:))),
+        .separator(),
+        item("Quit Murano", #selector(NSApplication.terminate(_:)), "q"),
+    ])
+    _ = menu("File", [
+        item("New Tab", #selector(NSResponder.newWindowForTab(_:)), "t"),
+        item("New Window", #selector(AppDelegate.newWindow(_:)), "n"),
+        item("New Private Window", #selector(AppDelegate.newPrivateWindow(_:)), "n", [.command, .shift]),
+        item("Open Location…", #selector(Tab.focusAddress(_:)), "l"),
+        .separator(),
+        item("Close Tab", #selector(NSWindow.performClose(_:)), "w"),
+    ])
+    _ = menu("Edit", [
+        item("Undo", Selector(("undo:")), "z"),
+        item("Redo", Selector(("redo:")), "z", [.command, .shift]),
+        .separator(),
+        item("Cut", #selector(NSText.cut(_:)), "x"),
+        item("Copy", #selector(NSText.copy(_:)), "c"),
+        item("Paste", #selector(NSText.paste(_:)), "v"),
+        item("Select All", #selector(NSText.selectAll(_:)), "a"),
+    ])
+    _ = menu("View", [
+        item("Reload Page", #selector(Tab.reloadPage(_:)), "r"),
+        .separator(),
+        item("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]),
+    ])
+    _ = menu("History", [
+        item("Back", #selector(Tab.back(_:)), "["),
+        item("Forward", #selector(Tab.forward(_:)), "]"),
+    ])
+    // AppKit adds the tab commands to this menu.
+    NSApp.windowsMenu = menu("Window", [
+        item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"),
+        item("Zoom", #selector(NSWindow.performZoom(_:))),
+    ])
+    return bar
+}
+
+let app = NSApplication.shared
+let delegate = AppDelegate()
+app.delegate = delegate
+app.setActivationPolicy(.regular)
+app.mainMenu = makeMenu()
+app.run()
