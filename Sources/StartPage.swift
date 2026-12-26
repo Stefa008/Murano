@@ -3,7 +3,10 @@ import AppKit
 /// What a new tab shows: logo, search and favorites.
 final class StartPage: NSView {
     let field = AddressField()
+    private let logo = NSImageView(image: AppIcon.murano.image)
     private let favorites = NSStackView()
+    private var tiles: [FavoriteButton] = []
+    private var isLeaving = false
     private let open: (URL) -> Void
     private let glows = [CAGradientLayer(), CAGradientLayer()]
 
@@ -20,16 +23,15 @@ final class StartPage: NSView {
             layer?.addSublayer(glow)
         }
 
-        let logo = NSImageView(image: AppIcon.murano.image)
+        logo.wantsLayer = true
         logo.setAccessibilityElement(false)
         let search = capsule(around: field)
         favorites.orientation = .vertical
-        favorites.spacing = 12
         let stack = NSStackView(views: [logo, search, favorites])
         stack.orientation = .vertical
-        stack.spacing = 24
+        stack.spacing = 28
         if isPrivate {
-            let note = NSTextField(labelWithString: "Private window: history and cookies are forgotten when it closes.")
+            let note = NSTextField(labelWithString: tr("Private window: history and cookies are forgotten when it closes."))
             note.textColor = .secondaryLabelColor
             stack.insertArrangedSubview(note, at: 2)
         }
@@ -44,7 +46,7 @@ final class StartPage: NSView {
             wide, search.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, constant: -48),
             search.heightAnchor.constraint(equalToConstant: 40),
             stack.centerXAnchor.constraint(equalTo: centerXAnchor), centered,
-            stack.topAnchor.constraint(greaterThanOrEqualTo: topAnchor, constant: 60),
+            stack.topAnchor.constraint(greaterThanOrEqualTo: topAnchor, constant: 68),
         ])
         reload()
     }
@@ -58,27 +60,56 @@ final class StartPage: NSView {
         glows[1].frame = CGRect(x: bounds.width - size * 0.55, y: bounds.midY - size * 0.4, width: size, height: size)
     }
 
+    /// Small windows give the logo's space to the favorites.
+    override func setFrameSize(_ size: NSSize) {
+        super.setFrameSize(size)
+        logo.isHidden = size.height < 440
+    }
+
+    /// The search field stays still, so it is ready to type in from the first moment.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard window != nil else { return }
+        layoutSubtreeIfNeeded()
+        Motion.appear(logo)
+        for (index, tile) in tiles.enumerated() { Motion.appear(tile, delay: 0.04 + Double(index) * 0.025) }
+    }
+
+    /// Fades out over the page that takes its place, ignoring clicks meanwhile.
+    func leave() {
+        isLeaving = true
+        window?.makeFirstResponder(nil)
+        effectiveAppearance.performAsCurrentDrawingAppearance { layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor }
+        Motion.run(0.2, { animator().alphaValue = 0 }, then: removeFromSuperview)
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { isLeaving ? nil : super.hitTest(point) }
+
     func reload() {
         favorites.arrangedSubviews.forEach { $0.removeFromSuperview() }
         // shortcut: shows the first 16, scroll if people keep more. All of them stay reachable from the address bar.
         let pages = Array(Library.shared.favorites.prefix(16))
         if pages.isEmpty {
-            let hint = NSTextField(labelWithString: "Press ⌘D on a page to keep it here.")
+            let hint = NSTextField(labelWithString: tr("Press ⌘D on a page to keep it here."))
             hint.textColor = .secondaryLabelColor
             favorites.addArrangedSubview(hint)
         }
-        for start in stride(from: 0, to: pages.count, by: 4) {
-            let row = NSStackView(views: pages[start..<min(start + 4, pages.count)].map(tile))
-            row.spacing = 12
-            favorites.addArrangedSubview(row)
+        tiles = pages.map(tile)
+        if !tiles.isEmpty {
+            let grid = NSGridView(views: stride(from: 0, to: tiles.count, by: 4).map { Array(tiles[$0..<min($0 + 4, tiles.count)]) })
+            grid.columnSpacing = 16
+            grid.rowSpacing = 16
+            // Without a fixed width the last column stretches and the grid is no longer centered.
+            grid.widthAnchor.constraint(equalToConstant: CGFloat(min(tiles.count, 4)) * 112 - 16).isActive = true
+            favorites.addArrangedSubview(grid)
         }
     }
 
-    private func tile(_ page: Page) -> NSView {
+    private func tile(_ page: Page) -> FavoriteButton {
         let button = FavoriteButton(page: page)
         button.target = self
         button.action = #selector(openFavorite(_:))
-        let remove = NSMenuItem(title: "Remove from Favorites", action: #selector(removeFavorite(_:)), keyEquivalent: "")
+        let remove = NSMenuItem(title: tr("Remove from Favorites"), action: #selector(removeFavorite(_:)), keyEquivalent: "")
         remove.target = self
         remove.representedObject = page.url
         button.menu = NSMenu()
@@ -102,24 +133,44 @@ private final class FavoriteButton: NSButton {
         self.page = page
         super.init(frame: .zero)
         title = page.title.isEmpty ? displayName(for: page.url) : page.title
-        toolTip = page.url.absoluteString
         isBordered = false
+        wantsLayer = true
         imagePosition = .imageAbove
         imageHugsTitle = true
         font = .systemFont(ofSize: 11)
         cell?.lineBreakMode = .byTruncatingTail
+        allowsExpansionToolTips = true
         image = Self.tile(for: page)
         translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([widthAnchor.constraint(equalToConstant: 96), heightAnchor.constraint(equalToConstant: 84)])
+        NSLayoutConstraint.activate([widthAnchor.constraint(equalToConstant: 96), heightAnchor.constraint(equalToConstant: 88)])
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
+
+    private var isHovered = false { didSet { Motion.resize(self, to: isHovered ? 1.07 : 1) } }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.filter { $0.owner === self }.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+    }
+
+    override func mouseEntered(with event: NSEvent) { isHovered = true }
+    override func mouseExited(with event: NSEvent) { isHovered = false }
+
+    override func mouseDown(with event: NSEvent) {
+        Motion.resize(self, to: 0.93)
+        super.mouseDown(with: event)
+        Motion.resize(self, to: isHovered ? 1.07 : 1)
+    }
 
     /// The site's icon on a rounded tile, or its first letter.
     private static func tile(for page: Page) -> NSImage {
         let icon = page.icon.flatMap(NSImage.init(data:))
         let letter = displayName(for: page.url).prefix(1).uppercased()
-        return NSImage(size: NSSize(width: 56, height: 56), flipped: false) { rect in
+        // The empty strip at the bottom keeps the name off the tile: buttons have no setting for that gap.
+        return NSImage(size: NSSize(width: 56, height: 64), flipped: false) { _ in
+            let rect = NSRect(x: 0, y: 8, width: 56, height: 56)
             // Site icons are drawn for light backgrounds: black ones would vanish on a dark tile.
             (icon == nil ? NSColor.labelColor.withAlphaComponent(0.09) : NSColor.white.withAlphaComponent(0.9)).setFill()
             NSBezierPath(roundedRect: rect, xRadius: 14, yRadius: 14).fill()

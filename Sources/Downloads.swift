@@ -76,7 +76,7 @@ final class Downloads: NSObject, WKDownloadDelegate, NSMenuDelegate {
     var icon: NSImage {
         let running = active
         guard !running.isEmpty else {
-            return NSImage(systemSymbolName: "arrow.down.circle", accessibilityDescription: "Downloads")!
+            return NSImage(systemSymbolName: "arrow.down.circle", accessibilityDescription: tr("Downloads"))!
         }
         let fraction = running.map { $0.download!.progress.fractionCompleted }.reduce(0, +) / Double(running.count)
         let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { rect in
@@ -95,7 +95,7 @@ final class Downloads: NSObject, WKDownloadDelegate, NSMenuDelegate {
             return true
         }
         image.isTemplate = true
-        image.accessibilityDescription = "Downloading, \(Int(fraction * 100)) percent"
+        image.accessibilityDescription = tr("Downloading, %d percent", Int(fraction * 100))
         return image
     }
 
@@ -107,14 +107,14 @@ final class Downloads: NSObject, WKDownloadDelegate, NSMenuDelegate {
             entry.target = self
             if let download = item.download {
                 entry.title += " — \(Int(download.progress.fractionCompleted * 100))%"
-                let cancel = NSMenuItem(title: "Cancel Download", action: #selector(cancel(_:)), keyEquivalent: "")
+                let cancel = NSMenuItem(title: tr("Cancel Download"), action: #selector(cancel(_:)), keyEquivalent: "")
                 cancel.target = self
                 cancel.representedObject = item
                 entry.submenu = NSMenu()
                 entry.submenu?.addItem(cancel)
             } else {
                 entry.action = #selector(reveal(_:))
-                entry.toolTip = "Show in Finder"
+                entry.toolTip = tr("Show in Finder")
                 entry.image = NSWorkspace.shared.icon(forFile: item.file.path)
                 entry.image?.size = NSSize(width: 16, height: 16)
             }

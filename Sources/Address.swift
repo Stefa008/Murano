@@ -58,5 +58,5 @@ func displayName(for url: URL) -> String {
     }
     let name = (host.hasPrefix("www.") ? String(host.dropFirst(4)) : host) + (url.port.map { ":\($0)" } ?? "")
     let isLocal = ["localhost", "127.0.0.1", "::1"].contains(host)
-    return url.scheme == "https" || isLocal ? name : "Not Secure — \(name)"
+    return url.scheme == "https" || isLocal ? name : tr("Not Secure — %@", name)
 }

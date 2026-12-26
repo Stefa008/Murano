@@ -1,0 +1,46 @@
+# Builds Murano once, then opens a real page with it on every macOS that GitHub offers.
+name: Check
+on: [workflow_dispatch, pull_request]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./build.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: dmg, path: build/*.dmg, retention-days: 5 }
+  open:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-14, macos-15, macos-15-intel, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: dmg }
+      - name: Open a page and look for it in the history
+        run: |
+          sw_vers; uname -m
+          hdiutil attach -quiet -nobrowse -mountpoint /tmp/murano *.dmg
+          cp -R /tmp/murano/Murano.app ~/Applications/ 2>/dev/null || { mkdir -p ~/Applications; cp -R /tmp/murano/Murano.app ~/Applications/; }
+          defaults write io.github.stefa008.murano icon Murrina
+          open -a ~/Applications/Murano.app
+          sleep 8; screencapture -x start.png || true
+          open -a ~/Applications/Murano.app https://example.com
+          for _ in $(seq 30); do
+            grep -q "Example Domain" ~/Library/Application\ Support/Murano/library.json 2>/dev/null && break
+            sleep 1
+          done
+          sleep 2; screencapture -x page.png || true
+          grep -q "Example Domain" ~/Library/Application\ Support/Murano/library.json
+          pgrep -x Murano
+          ls ~/Applications/Murano.app | grep -q Icon
+          ! ls ~/Library/Logs/DiagnosticReports | grep Murano
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "screens-${{ matrix.os }}", path: "*.png", retention-days: 5 }

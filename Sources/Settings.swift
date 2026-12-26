@@ -48,14 +48,14 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
     static let shared = SettingsWindow()
 
     private static let sleepChoices: [(title: String, seconds: Double)] = [
-        ("After 5 minutes", 300), ("After 10 minutes", 600), ("After 30 minutes", 1800), ("After 1 hour", 3600), ("Never", -1),
+        (tr("After 5 minutes"), 300), (tr("After 10 minutes"), 600), (tr("After 30 minutes"), 1800), (tr("After 1 hour"), 3600), (tr("Never"), -1),
     ]
     private let folder = NSPopUpButton()
     private let defaultButton = NSButton(title: "", target: nil, action: nil)
 
     private init() {
         let window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: true)
-        window.title = "Settings"
+        window.title = tr("Settings")
         window.isReleasedWhenClosed = false
         window.tabbingMode = .disallowed
         super.init(window: window)
@@ -65,30 +65,34 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         engine.selectItem(withTitle: Settings.searchEngine.rawValue)
         let sleep = popUp(Self.sleepChoices.map(\.title), #selector(setSleep(_:)))
         sleep.selectItem(at: Self.sleepChoices.firstIndex { $0.seconds == Settings.sleepAfter } ?? 1)
-        let reopen = NSButton(checkboxWithTitle: "Reopen the tabs from last time", target: self, action: #selector(setReopen(_:)))
+        let reopen = NSButton(checkboxWithTitle: tr("Reopen the tabs from last time"), target: self, action: #selector(setReopen(_:)))
         reopen.state = Settings.reopensTabs ? .on : .off
-        let block = NSButton(checkboxWithTitle: "Block common ads and trackers", target: self, action: #selector(setBlock(_:)))
+        let block = NSButton(checkboxWithTitle: tr("Block common ads and trackers"), target: self, action: #selector(setBlock(_:)))
         block.state = Settings.blocksTrackers ? .on : .off
+        let updates = NSButton(checkboxWithTitle: tr("Tell me when there is a new version"), target: self, action: #selector(setUpdates(_:)))
+        updates.state = Updates.isAutomatic ? .on : .off
         folder.target = self
         folder.action = #selector(setFolder(_:))
         showFolder()
         defaultButton.target = self
         defaultButton.action = #selector(makeDefault(_:))
         defaultButton.bezelStyle = .rounded
-        let clear = NSButton(title: "Clear History…", target: nil, action: #selector(AppDelegate.clearHistory(_:)))
-        let icon = NSButton(title: "Choose Icon…", target: nil, action: #selector(AppDelegate.chooseIcon(_:)))
+        // Before the window takes its size from the texts.
+        showDefaultBrowser()
+        let clear = NSButton(title: tr("Clear History…"), target: nil, action: #selector(AppDelegate.clearHistory(_:)))
+        let icon = NSButton(title: tr("Choose Icon…"), target: nil, action: #selector(AppDelegate.chooseIcon(_:)))
 
         func row(_ title: String, _ control: NSView) -> [NSView] {
             if !title.isEmpty { control.setAccessibilityLabel(title) }
-            return [NSTextField(labelWithString: title.isEmpty ? "" : title + ":"), control]
+            return [NSTextField(labelWithString: title.isEmpty ? "" : tr("%@:", title)), control]
         }
         let grid = NSGridView(views: [
-            row("Search with", engine), row("Default browser", defaultButton), row("App icon", icon),
-            row("When Murano opens", reopen), row("Put hidden tabs to sleep", sleep), row("Save downloads to", folder),
-            row("Privacy", block), row("", clear),
+            row(tr("Search with"), engine), row(tr("Default browser"), defaultButton), row(tr("App icon"), icon),
+            row(tr("When Murano opens"), reopen), row(tr("Put hidden tabs to sleep"), sleep), row(tr("Save downloads to"), folder),
+            row(tr("Privacy"), block), row("", clear), row(tr("Updates"), updates),
         ])
         // These buttons name themselves better than their row does.
-        for control in [reopen, block, icon, defaultButton] { control.setAccessibilityLabel(nil) }
+        for control in [reopen, block, updates, icon, defaultButton] { control.setAccessibilityLabel(nil) }
         grid.column(at: 0).xPlacement = .trailing
         grid.rowAlignment = .firstBaseline
         grid.rowSpacing = 14
@@ -118,16 +122,20 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
     }
 
     // Also runs when coming back from the system's "change default browser" question.
-    func windowDidBecomeKey(_ notification: Notification) {
+    func windowDidBecomeKey(_ notification: Notification) { showDefaultBrowser() }
+
+    private func showDefaultBrowser() {
         let current = NSWorkspace.shared.urlForApplication(toOpen: URL(string: "https://example.com")!)
         let isDefault = current.flatMap(Bundle.init(url:))?.bundleIdentifier == Bundle.main.bundleIdentifier
-        defaultButton.title = isDefault ? "Murano is your default browser" : "Make Murano the Default Browser"
+        defaultButton.title = isDefault ? tr("Murano is your default browser") : tr("Make Murano the Default Browser")
         defaultButton.isEnabled = !isDefault
     }
 
     @objc private func setEngine(_ sender: NSPopUpButton) { Settings.searchEngine = SearchEngine.allCases[sender.indexOfSelectedItem] }
     @objc private func setSleep(_ sender: NSPopUpButton) { Settings.sleepAfter = Self.sleepChoices[sender.indexOfSelectedItem].seconds }
     @objc private func setReopen(_ sender: NSButton) { Settings.reopensTabs = sender.state == .on }
+
+    @objc private func setUpdates(_ sender: NSButton) { Updates.isAutomatic = sender.state == .on }
 
     @objc private func setBlock(_ sender: NSButton) {
         Settings.blocksTrackers = sender.state == .on
@@ -140,7 +148,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         folder.lastItem?.image = NSWorkspace.shared.icon(forFile: Settings.downloadFolder.path)
         folder.lastItem?.image?.size = NSSize(width: 16, height: 16)
         folder.menu?.addItem(.separator())
-        folder.addItem(withTitle: "Other…")
+        folder.addItem(withTitle: tr("Other…"))
     }
 
     @objc private func setFolder(_ sender: NSPopUpButton) {
@@ -150,7 +158,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.canCreateDirectories = true
-        panel.prompt = "Choose"
+        panel.prompt = tr("Choose")
         panel.beginSheetModal(for: window!) { [weak self] in
             guard $0 == .OK, let url = panel.url else { return }
             Settings.downloadFolder = url

@@ -25,6 +25,7 @@ final class Tab: NSWindowController {
     private let suggestions = Suggestions()
     private(set) var startPage: StartPage?
     private let progressLine = NSView()
+    private lazy var progressWidth = progressLine.widthAnchor.constraint(equalToConstant: 0)
     private var icon: (data: Data, image: NSImage)?
     /// While true, page changes must not overwrite what the user is typing.
     private var isTyping = false
@@ -34,7 +35,7 @@ final class Tab: NSWindowController {
 
     init(url: URL? = nil, store: WKWebsiteDataStore = .default()) {
         self.store = store
-        addressField = AddressField(placeholder: store.isPersistent ? "Search or enter address" : "Private: search or enter address")
+        addressField = AddressField(placeholder: store.isPersistent ? tr("Search or enter address") : tr("Private: search or enter address"))
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                               backing: .buffered, defer: false)
@@ -43,9 +44,9 @@ final class Tab: NSWindowController {
         window.isReleasedWhenClosed = false
         window.isRestorable = false
         window.delegate = self
-        window.title = "New Tab"
+        window.title = tr("New Tab")
         window.titleVisibility = .hidden
-        window.minSize = NSSize(width: 480, height: 320)
+        window.minSize = NSSize(width: 480, height: 340)
         // Private and normal tabs must never end up in the same window.
         window.tabbingIdentifier = isPrivate ? "private-\(ObjectIdentifier(store).hashValue)" : "normal"
         window.tabbingMode = .automatic
@@ -59,7 +60,8 @@ final class Tab: NSWindowController {
             self?.showAddress(full: false)
         }
         progressLine.wantsLayer = true
-        progressLine.autoresizingMask = .minYMargin
+        progressLine.isHidden = true
+        progressLine.translatesAutoresizingMaskIntoConstraints = false
 
         // A unique name: AppKit copies changes between toolbars that share one, and each tab adds its own items.
         let toolbar = NSToolbar(identifier: UUID().uuidString)
@@ -97,7 +99,8 @@ final class Tab: NSWindowController {
         if !inBackground { new.makeKeyAndOrderFront(nil) }
     }
 
-    @objc override func newWindowForTab(_ sender: Any?) { addTab() }
+    // Not `newWindowForTab`: with that one macOS adds a second + next to the tabs.
+    @objc func openNewTab(_ sender: Any?) { addTab() }
     @objc func forward(_ sender: Any?) { webView?.goForward() }
 
     @objc func back(_ sender: Any?) {
@@ -216,6 +219,8 @@ final class Tab: NSWindowController {
         ])
         findBar = bar
         bar.focus()
+        bar.alphaValue = 0
+        Motion.run(0.15, { bar.animator().alphaValue = 1 })
     }
 
     @objc func findNext(_ sender: Any?) { findBar?.findNext(sender) }
@@ -262,9 +267,14 @@ final class Tab: NSWindowController {
         webView.allowsMagnification = true
         webView.frame = window!.contentView!.bounds
         webView.autoresizingMask = [.width, .height]
-        window!.contentView!.addSubview(webView)
+        window!.contentView!.addSubview(webView, positioned: .below, relativeTo: startPage)
         window!.contentView!.addSubview(progressLine)
-        startPage?.removeFromSuperview()
+        NSLayoutConstraint.activate([
+            progressLine.topAnchor.constraint(equalTo: (window!.contentLayoutGuide as! NSLayoutGuide).topAnchor),
+            progressLine.leadingAnchor.constraint(equalTo: window!.contentView!.leadingAnchor),
+            progressLine.heightAnchor.constraint(equalToConstant: 3), progressWidth,
+        ])
+        startPage?.leave()
         startPage = nil
         window!.initialFirstResponder = webView
         observers = [
@@ -289,12 +299,12 @@ final class Tab: NSWindowController {
         guard let webView = webView else { return }
         if !isTyping { showAddress(full: addressField.currentEditor() != nil) }
         let title = webView.title ?? ""
-        window?.title = title.isEmpty ? (webView.url?.host ?? "New Tab") : title
+        window?.title = title.isEmpty ? (webView.url?.host ?? tr("New Tab")) : title
         showTabTitle()
         showProgress()
         let loading = webView.isLoading
         reloadItem.image = NSImage(systemSymbolName: loading ? "xmark" : "arrow.clockwise", accessibilityDescription: nil)
-        reloadItem.label = loading ? "Stop" : "Reload"
+        reloadItem.label = loading ? tr("Stop") : tr("Reload")
         reloadItem.toolTip = reloadItem.label
         window?.toolbar?.validateVisibleItems()
     }
@@ -307,10 +317,20 @@ final class Tab: NSWindowController {
     /// A thin line under the toolbar.
     private func showProgress() {
         guard let window = window, let webView = webView else { return }
-        progressLine.isHidden = !webView.isLoading
+        if !webView.isLoading && progressLine.isHidden { return }
         progressLine.layer?.backgroundColor = NSColor.controlAccentColor.cgColor
-        let area = window.contentLayoutRect
-        progressLine.frame = NSRect(x: 0, y: area.maxY - 3, width: area.width * CGFloat(webView.estimatedProgress), height: 3)
+        let width = window.contentLayoutRect.width * (webView.isLoading ? CGFloat(webView.estimatedProgress) : 1)
+        // A new load starts over instead of sliding back.
+        if width < progressWidth.constant { progressWidth.constant = width }
+        progressLine.isHidden = false
+        Motion.run(0.25, {
+            progressWidth.animator().constant = width
+            progressLine.animator().alphaValue = webView.isLoading ? 1 : 0
+        }, then: { [weak self] in
+            guard let self = self, self.webView?.isLoading != true else { return }
+            self.progressLine.isHidden = true
+            self.progressWidth.constant = 0
+        })
     }
 
     func showDownloads() {
@@ -419,9 +439,9 @@ final class Tab: NSWindowController {
         failedURL = url
         let safe = message.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
         webView?.loadHTMLString("""
-            <!doctype html><meta name="color-scheme" content="light dark"><title>Page not loaded</title>
+            <!doctype html><meta name="color-scheme" content="light dark"><title>\(tr("Page not loaded"))</title>
             <body style="font:16px -apple-system;display:grid;place-content:center;height:90vh;text-align:center">
-            <h1 style="font-size:22px">This page can’t be opened</h1><p>\(safe)</p>
+            <h1 style="font-size:22px">\(tr("This page can’t be opened"))</h1><p>\(safe)</p>
             """, baseURL: nil)
     }
 
@@ -508,7 +528,7 @@ extension Tab: NSWindowDelegate, NSUserInterfaceValidations {
         case #selector(toggleFavorite(_:)):
             let url = failedURL == nil ? webView?.url : nil
             let isFavorite = url.map(Library.shared.isFavorite) == true
-            (item as? NSMenuItem)?.title = isFavorite ? "Remove from Favorites" : "Add to Favorites"
+            (item as? NSMenuItem)?.title = isFavorite ? tr("Remove from Favorites") : tr("Add to Favorites")
             return url != nil
         case #selector(toggleBlocker(_:)):
             let host = webView?.url?.host
@@ -554,22 +574,22 @@ extension Tab: NSToolbarDelegate {
         }
         let item = NSToolbarItem(itemIdentifier: id)
         switch id {
-        case .back: return button(item, "Back", "chevron.left", #selector(back(_:)))
-        case .forward: return button(item, "Forward", "chevron.right", #selector(forward(_:)))
-        case .reload: return button(reloadItem, "Reload", "arrow.clockwise", #selector(reloadOrStop(_:)))
+        case .back: return button(item, tr("Back"), "chevron.left", #selector(back(_:)))
+        case .forward: return button(item, tr("Forward"), "chevron.right", #selector(forward(_:)))
+        case .reload: return button(reloadItem, tr("Reload"), "arrow.clockwise", #selector(reloadOrStop(_:)))
         case .downloads:
             downloadsItem.menu = Downloads.shared.menu
-            return button(downloadsItem, "Downloads", "arrow.down.circle", nil)
-        case .newTab: return button(item, "New Tab", "plus", #selector(newWindowForTab(_:)))
+            return button(downloadsItem, tr("Downloads"), "arrow.down.circle", nil)
+        case .newTab: return button(item, tr("New Tab"), "plus", #selector(openNewTab(_:)))
         case .privacy:
-            item.label = "Private Window"
-            item.view = NSImageView(image: NSImage(systemSymbolName: "eyeglasses", accessibilityDescription: "Private window")!)
+            item.label = tr("Private window")
+            item.view = NSImageView(image: NSImage(systemSymbolName: "eyeglasses", accessibilityDescription: tr("Private window"))!)
             item.minSize = NSSize(width: 40, height: 28)
             item.maxSize = item.minSize
-            item.toolTip = "Private window: history and cookies are forgotten when it closes"
+            item.toolTip = tr("Private window: history and cookies are forgotten when it closes.")
             return item
         case .address:
-            item.label = "Address"
+            item.label = tr("Address")
             item.view = capsule(around: addressField)
             // Deprecated, but the only sizing that lets the field fill the toolbar without pushing out the buttons.
             let height: CGFloat
@@ -636,10 +656,10 @@ extension Tab: WKNavigationDelegate {
         guard let window = window, window.attachedSheet == nil,
               let app = NSWorkspace.shared.urlForApplication(toOpen: url) else { return }
         let alert = NSAlert()
-        alert.messageText = "Open this link in \(app.deletingPathExtension().lastPathComponent)?"
+        alert.messageText = tr("Open this link in %@?", app.deletingPathExtension().lastPathComponent)
         alert.informativeText = String(url.absoluteString.prefix(200))
-        alert.addButton(withTitle: "Open")
-        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: tr("Open"))
+        alert.addButton(withTitle: tr("Cancel"))
         alert.beginSheetModal(for: window) { if $0 == .alertFirstButtonReturn { NSWorkspace.shared.open(url) } }
     }
 
@@ -696,19 +716,20 @@ extension Tab: WKNavigationDelegate {
             return completionHandler(.performDefaultHandling, nil)
         }
         let name = NSTextField(), password = NSSecureTextField()
-        name.placeholderString = "Name"
-        password.placeholderString = "Password"
+        name.placeholderString = tr("Name")
+        password.placeholderString = tr("Password")
         let fields = NSStackView(views: [name, password])
         fields.orientation = .vertical
         fields.frame = NSRect(x: 0, y: 0, width: 240, height: 56)
         for field in [name, password] { field.widthAnchor.constraint(equalToConstant: 240).isActive = true }
         let alert = NSAlert()
-        alert.messageText = "Sign in to \(space.host)"
-        alert.informativeText = (challenge.previousFailureCount > 0 ? "The name or password was wrong. " : "")
-            + (space.receivesCredentialSecurely ? "" : "Your password will be sent without encryption.")
+        alert.messageText = tr("Sign in to %@", space.host)
+        alert.informativeText = [challenge.previousFailureCount > 0 ? tr("The name or password was wrong.") : "",
+                                 space.receivesCredentialSecurely ? "" : tr("Your password will be sent without encryption.")]
+            .filter { !$0.isEmpty }.joined(separator: " ")
         alert.accessoryView = fields
-        alert.addButton(withTitle: "Sign In")
-        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: tr("Sign In"))
+        alert.addButton(withTitle: tr("Cancel"))
         alert.window.initialFirstResponder = name
         alert.beginSheetModal(for: window) {
             guard $0 == .alertFirstButtonReturn else { return completionHandler(.performDefaultHandling, nil) }
@@ -717,7 +738,7 @@ extension Tab: WKNavigationDelegate {
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        showError("The page stopped working. Reload to try again.", for: webView.url)
+        showError(tr("The page stopped working. Reload to try again."), for: webView.url)
     }
 }
 
@@ -737,10 +758,10 @@ extension Tab: WKUIDelegate {
 
     private func pageAlert(_ message: String, _ frame: WKFrameInfo, cancel: Bool) -> NSAlert {
         let alert = NSAlert()
-        alert.messageText = frame.securityOrigin.host.isEmpty ? "This page says" : "\(frame.securityOrigin.host) says"
+        alert.messageText = frame.securityOrigin.host.isEmpty ? tr("This page says") : tr("%@ says", frame.securityOrigin.host)
         alert.informativeText = message
-        alert.addButton(withTitle: "OK")
-        if cancel { alert.addButton(withTitle: "Cancel") }
+        alert.addButton(withTitle: tr("OK"))
+        if cancel { alert.addButton(withTitle: tr("Cancel")) }
         return alert
     }
 

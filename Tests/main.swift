@@ -60,4 +60,29 @@ for engine in SearchEngine.allCases {
     expect(destination(for: "a b")!.absoluteString.hasSuffix("?q=a%20b"), "\(engine.rawValue) receives the search")
 }
 UserDefaults.standard.removeObject(forKey: SearchEngine.key)
+
+func releases(_ tags: String...) -> Data {
+    let list = tags.map { "{\"tag_name\":\"\($0)\",\"html_url\":\"https://github.com/Stefa008/Murano/releases/tag/\($0)\"}" }
+    return Data("[\(list.joined(separator: ","))]".utf8)
+}
+expect(try! Release.newer(than: "0.9.0", in: releases("v0.8.0", "v0.10.0", "v0.9.1"))?.version == "0.10.0", "the newest version is offered")
+expect(try! Release.newer(than: "0.10.0", in: releases("v0.9.0", "v0.10.0")) == nil, "same or older versions are not offered")
+let elsewhere = Data(#"[{"tag_name":"v9.0","html_url":"https://evil.example/"}]"#.utf8)
+expect(try! Release.newer(than: "0.1", in: elsewhere) == nil, "only our own download page is offered")
+expect((try? Release.newer(than: "0.1", in: Data(#"{"message":"Not Found"}"#.utf8))) == nil, "a wrong answer is an error")
+
+// Every text in the code has a translation, with the same values to fill in, and none is left over.
+func matches(_ pattern: String, _ text: String) -> [String] {
+    let whole = NSRange(text.startIndex..., in: text)
+    return try! NSRegularExpression(pattern: pattern).matches(in: text, range: whole).map { String(text[Range($0.range(at: $0.numberOfRanges - 1), in: text)!]) }
+}
+let sources = try! FileManager.default.contentsOfDirectory(atPath: "Sources").map { try! String(contentsOfFile: "Sources/" + $0, encoding: .utf8) }
+let texts = Set(sources.flatMap { matches(#"\btr\("([^"]+)""#, $0) })
+for language in ["it", "fr", "de", "es"] {
+    let table = NSDictionary(contentsOfFile: "Languages/\(language).lproj/Localizable.strings") as! [String: String]
+    expect(Set(table.keys) == texts, "\(language) differs: \(Set(table.keys).symmetricDifference(texts))")
+    for (text, translation) in table {
+        expect(matches("(%.)", text) == matches("(%.)", translation), "\(language) values in \(text)")
+    }
+}
 print("Tests passed")

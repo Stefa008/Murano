@@ -17,7 +17,7 @@ final class HistoryWindow: NSWindowController, NSWindowDelegate, NSTableViewData
     private init() {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 480),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: true)
-        window.title = "History"
+        window.title = tr("History")
         window.isReleasedWhenClosed = false
         window.tabbingMode = .disallowed
         window.minSize = NSSize(width: 420, height: 240)
@@ -25,7 +25,7 @@ final class HistoryWindow: NSWindowController, NSWindowDelegate, NSTableViewData
         window.delegate = self
         window.center()
 
-        for (id, title, width) in [("title", "Page", 340), ("site", "Site", 200), ("date", "Last Visited", 170)] {
+        for (id, title, width) in [("title", tr("Page"), 340), ("site", tr("Site"), 200), ("date", tr("Last Visited"), 170)] {
             let column = NSTableColumn(identifier: .init(id))
             column.title = title
             column.width = CGFloat(width)
@@ -43,7 +43,7 @@ final class HistoryWindow: NSWindowController, NSWindowDelegate, NSTableViewData
         let scroll = NSScrollView()
         scroll.documentView = table
         scroll.hasVerticalScroller = true
-        search.placeholderString = "Search history"
+        search.placeholderString = tr("Search history")
         search.delegate = self
 
         let content = window.contentView!

@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 rm -rf build
 mkdir -p build/Murano.app/Contents/MacOS build/Murano.app/Contents/Resources
 
-swiftc -swift-version 5 Sources/Address.swift Sources/Library.swift Tests/main.swift -o build/tests
+swiftc -swift-version 5 Sources/Address.swift Sources/Library.swift Sources/Release.swift Tests/main.swift -o build/tests
 build/tests
 
 compile() { swiftc -O -swift-version 5 -target "$1-apple-macosx11.3" Sources/*.swift -o "build/Murano-$1"; }
@@ -17,6 +17,7 @@ lipo -create build/Murano-arm64 build/Murano-x86_64 -output build/Murano.app/Con
 strip -x build/Murano.app/Contents/MacOS/Murano
 cp Info.plist build/Murano.app/Contents/
 cp Icons/*.icns build/Murano.app/Contents/Resources/
+cp -R Languages/*.lproj build/Murano.app/Contents/Resources/
 codesign --force --sign - build/Murano.app
 rm build/tests build/Murano-*
 du -sh build/Murano.app

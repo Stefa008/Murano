@@ -1,0 +1,3 @@
+"NSCameraUsageDescription" = "Los sitios que autorices pueden usar la cámara.";
+"NSMicrophoneUsageDescription" = "Los sitios que autorices pueden usar el micrófono.";
+"NSDownloadsFolderUsageDescription" = "Murano guarda aquí tus descargas.";

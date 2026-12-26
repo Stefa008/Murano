@@ -4,7 +4,7 @@ final class AddressField: NSTextField {
     var onFocus: (() -> Void)?
     var onBlur: (() -> Void)?
 
-    init(placeholder: String = "Search or enter address") {
+    init(placeholder: String = tr("Search or enter address")) {
         super.init(frame: .zero)
         // On glass the default color comes out as dark as typed text.
         placeholderAttributedString = NSAttributedString(string: placeholder, attributes: [
@@ -17,7 +17,7 @@ final class AddressField: NSTextField {
         lineBreakMode = .byTruncatingHead
         font = .systemFont(ofSize: 13)
         controlSize = .large
-        setAccessibilityLabel("Address and search")
+        setAccessibilityLabel(tr("Address and search"))
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -88,7 +88,7 @@ final class Suggestions: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         table.delegate = self
         table.target = self
         table.action = #selector(clicked)
-        table.setAccessibilityLabel("Suggestions")
+        table.setAccessibilityLabel(tr("Suggestions"))
         let background = NSVisualEffectView()
         background.material = .menu
         background.state = .active
@@ -120,7 +120,11 @@ final class Suggestions: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         panel.setFrame(NSRect(x: anchor.minX, y: anchor.minY - height - 6, width: anchor.width, height: height), display: true)
         // Private windows are always dark, whatever the system uses.
         panel.appearance = window.effectiveAppearance
-        if panel.parent == nil { window.addChildWindow(panel, ordered: .above) }
+        if panel.parent == nil {
+            panel.alphaValue = 0
+            window.addChildWindow(panel, ordered: .above)
+            Motion.run(0.12, { panel.animator().alphaValue = 1 })
+        }
     }
 
     func hide() {

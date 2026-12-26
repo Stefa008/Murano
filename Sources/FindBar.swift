@@ -11,7 +11,7 @@ final class FindBar: NSView, NSSearchFieldDelegate {
         self.webView = webView
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
-        field.placeholderString = "Find on page"
+        field.placeholderString = tr("Find on page")
         field.delegate = self
         field.widthAnchor.constraint(equalToConstant: 200).isActive = true
         status.textColor = .secondaryLabelColor
@@ -24,12 +24,12 @@ final class FindBar: NSView, NSSearchFieldDelegate {
         }
         let row = NSStackView(views: [
             field, status,
-            button("chevron.up", "Previous", #selector(findPrevious(_:))),
-            button("chevron.down", "Next", #selector(findNext(_:))),
-            button("xmark", "Close", #selector(close)),
+            button("chevron.up", tr("Previous"), #selector(findPrevious(_:))),
+            button("chevron.down", tr("Next"), #selector(findNext(_:))),
+            button("xmark", tr("Close"), #selector(close)),
         ])
         row.spacing = 6
-        row.edgeInsets = NSEdgeInsets(top: 8, left: 12, bottom: 8, right: 10)
+        row.edgeInsets = NSEdgeInsets(top: 0, left: 8, bottom: 0, right: 10)
 
         let background: NSView
         if #available(macOS 26, *) {
@@ -47,6 +47,7 @@ final class FindBar: NSView, NSSearchFieldDelegate {
             background = blur
         }
         addSubview(background)
+        heightAnchor.constraint(equalToConstant: 40).isActive = true
         for (inner, outer) in [(background, self as NSView), (row, background)] {
             inner.translatesAutoresizingMaskIntoConstraints = false
             NSLayoutConstraint.activate([
@@ -69,7 +70,7 @@ final class FindBar: NSView, NSSearchFieldDelegate {
         let configuration = WKFindConfiguration()
         configuration.backwards = backwards
         webView?.find(text, configuration: configuration) { [weak self] in
-            self?.status.stringValue = $0.matchFound ? "" : "Not found"
+            self?.status.stringValue = $0.matchFound ? "" : tr("Not found")
         }
     }
 

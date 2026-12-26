@@ -8,9 +8,17 @@ enum AppIcon: String, CaseIterable {
 
     var image: NSImage { NSImage(contentsOf: Bundle.main.url(forResource: rawValue, withExtension: "icns")!)! }
 
-    // shortcut: only changes the Dock while the app runs, Finder keeps the logo. Changing the file's icon would
-    // break the code signature; a Dock tile plug-in is the way if the choice must survive quitting.
+    /// The Dock, while the app runs.
     func apply() { NSApp.applicationIconImage = image }
+
+    /// Finder, Spotlight and the Dock after quitting. Fails harmlessly where the app can't be changed, like on the disk image.
+    // shortcut: a custom icon passes normal signature checks but not `codesign --strict`. Look again when notarizing.
+    func applyToFile() {
+        let app = Bundle.main.bundlePath
+        // An update replaces the app and its custom icon, so this runs at every launch but writes only when needed.
+        guard FileManager.default.fileExists(atPath: app + "/Icon\r") != (self != .murano) else { return }
+        NSWorkspace.shared.setIcon(self == .murano ? nil : image, forFile: app)
+    }
 }
 
 /// Asks which icon to use: on first launch, and from the app menu.
@@ -39,14 +47,15 @@ final class IconPicker: NSObject {
         row.setFrameSize(row.fittingSize)
 
         let alert = NSAlert()
-        alert.messageText = "Choose your icon"
-        alert.informativeText = "You can change it later from the Murano menu."
+        alert.messageText = tr("Choose your icon")
+        alert.informativeText = tr("You can change it later from the Murano menu.")
         alert.icon = AppIcon.murano.image
         alert.accessoryView = row
-        alert.addButton(withTitle: "Done")
+        alert.addButton(withTitle: tr("Done"))
         show(choice)
         alert.runModal()
         UserDefaults.standard.set(choice.rawValue, forKey: "icon")
+        choice.applyToFile()
     }
 
     @objc private func pick(_ sender: NSButton) { show(AppIcon.allCases[sender.tag]) }

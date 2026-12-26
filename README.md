@@ -16,11 +16,14 @@
 - **One bar for everything.** Addresses, search and suggestions from your own history and favorites. Nothing you type is sent anywhere until you press Return.
 - **Private.** Blocks common ads and trackers, with a switch for each site. Private windows forget their history and cookies when closed. History stays on your Mac.
 - **The rest of a browser.** Favorites, history, downloads with progress, find on page, zoom remembered for each site, printing, sharing, reopening closed tabs, Web Inspector.
+- **Five languages.** English, Italian, French, German and Spanish, following your Mac.
 - **Your choice.** Search engine, download folder, tab sleep, start-up and one of two app icons.
 
 ![The Venetian glass article on Wikipedia, with find on page open](Screenshots/page.png)
 
 <img src="Screenshots/settings.png" width="480" alt="The Settings window">
+
+Once a day Murano asks GitHub whether there is a new version, and tells you. It sends nothing about you, and you can turn it off in Settings.
 
 Not there: extensions, saved passwords, passkeys and sync.
 
@@ -51,6 +54,10 @@ Needs the Xcode Command Line Tools with the macOS 26 SDK or later.
 ```
 
 This runs the tests and creates `build/Murano.app` and the disk image.
+
+## Translate
+
+Copy a folder in `Languages`, for example `it.lproj` to `pt.lproj`, and translate the right-hand side of each line. Add the new language to the list in `Tests/main.swift`, so the build tells you if a text is missing.
 
 ## License
 
