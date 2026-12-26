@@ -1,6 +1,10 @@
 import AppKit
+import WebKit
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    // Before any link that launched the app is opened, so the link gets its own tab in front.
+    func applicationWillFinishLaunching(_ notification: Notification) { Tab.restoreSession() }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         if Tab.all.isEmpty { newWindow(nil) }
         NSApp.activate(ignoringOtherApps: true)
@@ -20,17 +24,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard Downloads.shared.isActive else { return .terminateNow }
+        guard !Downloads.shared.isActive || confirmQuit() else { return .terminateCancel }
+        Tab.saveSession()
+        Tab.isQuitting = true
+        return .terminateNow
+    }
+
+    private func confirmQuit() -> Bool {
         let alert = NSAlert()
         alert.messageText = "Quit and cancel downloads?"
         alert.informativeText = "Some downloads are still in progress."
         alert.addButton(withTitle: "Keep Downloading")
         alert.addButton(withTitle: "Quit")
-        return alert.runModal() == .alertSecondButtonReturn ? .terminateNow : .terminateCancel
+        return alert.runModal() == .alertSecondButtonReturn
     }
 
     @objc func newWindow(_ sender: Any?) { Tab().showWindow(sender) }
     @objc func newPrivateWindow(_ sender: Any?) { Tab(store: .nonPersistent()).showWindow(sender) }
+    @objc func clearHistory(_ sender: Any?) {
+        let alert = NSAlert()
+        alert.messageText = "Clear history and website data?"
+        alert.informativeText = "Murano forgets the pages you visited and signs you out of websites. Favorites stay. This can’t be undone."
+        alert.addButton(withTitle: "Clear").hasDestructiveAction = true
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        Library.shared.clearHistory()
+        WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
+                                                modifiedSince: .distantPast) {}
+    }
+
     @objc func chooseIcon(_ sender: Any?) { IconPicker().run() }
     // Reached only when no browser window handles it first.
     @objc func newWindowForTab(_ sender: Any?) { newWindow(sender) }
@@ -87,6 +109,10 @@ func makeMenu() -> NSMenu {
     _ = menu("History", [
         item("Back", #selector(Tab.back(_:)), "["),
         item("Forward", #selector(Tab.forward(_:)), "]"),
+        .separator(),
+        item("Add to Favorites", #selector(Tab.toggleFavorite(_:)), "d"),
+        .separator(),
+        item("Clear History…", #selector(AppDelegate.clearHistory(_:))),
     ])
     // AppKit adds the tab commands to this menu.
     NSApp.windowsMenu = menu("Window", [

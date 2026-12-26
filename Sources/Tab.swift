@@ -26,13 +26,19 @@ final class Tab: NSWindowController {
     private var failedURL: URL?
     private var asleep: (url: URL, state: Any?)?
 
-    private let addressField = AddressField()
+    private let addressField: AddressField
+    private let suggestions = Suggestions()
+    private(set) var startPage: StartPage?
+    private let progressLine = NSView()
+    private var icon: (data: Data, image: NSImage)?
     /// While true, page changes must not overwrite what the user is typing.
     private var isTyping = false
     private let reloadItem = NSToolbarItem(itemIdentifier: .reload)
+    private let downloadsItem = NSMenuToolbarItem(itemIdentifier: .downloads)
 
     init(url: URL? = nil, store: WKWebsiteDataStore = .default()) {
         self.store = store
+        addressField = AddressField(placeholder: store.isPersistent ? "Search or enter address" : "Private: search or enter address")
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                               backing: .buffered, defer: false)
@@ -50,24 +56,38 @@ final class Tab: NSWindowController {
         if isPrivate { window.appearance = NSAppearance(named: .darkAqua) }
         window.center()
 
-        addressField.placeholderString = isPrivate ? "Private: search or enter address" : "Search or enter address"
-        addressField.setAccessibilityLabel("Address and search")
-        addressField.target = self
-        addressField.action = #selector(go(_:))
         addressField.delegate = self
+        addressField.onFocus = { [weak self] in self?.showAddress(full: true) }
+        addressField.onBlur = { [weak self] in
+            self?.stopTyping()
+            self?.showAddress(full: false)
+        }
+        progressLine.wantsLayer = true
+        progressLine.autoresizingMask = .minYMargin
 
-        let toolbar = NSToolbar(identifier: isPrivate ? "private" : "normal")
+        // A unique name: AppKit copies changes between toolbars that share one, and each tab adds its own items.
+        let toolbar = NSToolbar(identifier: UUID().uuidString)
         toolbar.delegate = self
         toolbar.displayMode = .iconOnly
         window.toolbar = toolbar
         window.toolbarStyle = .unified
 
-        window.initialFirstResponder = addressField
-        if let url = url { load(url) }
+        if let url = url { load(url) } else { showStartPage() }
         scheduleSleep()
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
+
+    private func showStartPage() {
+        let page = StartPage(isPrivate: isPrivate) { [weak self] in self?.open($0) }
+        page.field.delegate = self
+        page.field.onBlur = { [weak self] in self?.stopTyping() }
+        page.frame = window!.contentView!.bounds
+        page.autoresizingMask = [.width, .height]
+        window!.contentView!.addSubview(page)
+        window!.initialFirstResponder = page.field
+        startPage = page
+    }
 
     // MARK: Actions
 
@@ -93,7 +113,7 @@ final class Tab: NSWindowController {
         }
     }
 
-    @objc func focusAddress(_ sender: Any?) { addressField.selectText(sender) }
+    @objc func focusAddress(_ sender: Any?) { addressField.focus() }
 
     @objc func reloadPage(_ sender: Any?) {
         if let url = failedURL { load(url) } else { webView?.reload() }
@@ -103,17 +123,29 @@ final class Tab: NSWindowController {
         if webView?.isLoading == true { webView?.stopLoading() } else { reloadPage(sender) }
     }
 
-    @objc private func go(_ sender: Any?) {
-        guard let url = destination(for: addressField.stringValue) else { return }
+    @objc func toggleFavorite(_ sender: Any?) {
+        guard let webView = webView, let url = webView.url, failedURL == nil else { return }
+        Library.shared.toggleFavorite(Page(url: url, title: webView.title ?? "", icon: icon?.data))
+        Tab.all.forEach { $0.startPage?.reload() }
+    }
+
+    /// Loads an address the user picked, and hands the keyboard to the page.
+    private func open(_ url: URL) {
+        suggestions.hide()
         load(url)
         window?.makeFirstResponder(webView)
+    }
+
+    private func stopTyping() {
+        isTyping = false
+        suggestions.hide()
     }
 
     private func load(_ url: URL) {
         failedURL = nil
         asleep = nil
         (webView ?? attach(makeWebView())).load(URLRequest(url: url))
-        addressField.stringValue = url.absoluteString
+        refresh()
     }
 
     // MARK: Web view
@@ -137,11 +169,15 @@ final class Tab: NSWindowController {
         webView.frame = window!.contentView!.bounds
         webView.autoresizingMask = [.width, .height]
         window!.contentView!.addSubview(webView)
+        window!.contentView!.addSubview(progressLine)
+        startPage?.removeFromSuperview()
+        startPage = nil
         window!.initialFirstResponder = webView
         observers = [
             webView.observe(\.url) { [weak self] _, _ in self?.refresh() },
             webView.observe(\.title) { [weak self] _, _ in self?.refresh() },
             webView.observe(\.isLoading) { [weak self] _, _ in self?.refresh() },
+            webView.observe(\.estimatedProgress) { [weak self] _, _ in self?.showProgress() },
             webView.observe(\.canGoBack) { [weak self] _, _ in self?.refresh() },
             webView.observe(\.canGoForward) { [weak self] _, _ in self?.refresh() },
         ]
@@ -156,9 +192,11 @@ final class Tab: NSWindowController {
 
     private func refresh() {
         guard let webView = webView else { return }
-        if !isTyping { showCurrentURL() }
+        if !isTyping { showAddress(full: addressField.currentEditor() != nil) }
         let title = webView.title ?? ""
         window?.title = title.isEmpty ? (webView.url?.host ?? "New Tab") : title
+        showTabTitle()
+        showProgress()
         let loading = webView.isLoading
         reloadItem.image = NSImage(systemSymbolName: loading ? "xmark" : "arrow.clockwise", accessibilityDescription: nil)
         reloadItem.label = loading ? "Stop" : "Reload"
@@ -166,9 +204,120 @@ final class Tab: NSWindowController {
         window?.toolbar?.validateVisibleItems()
     }
 
-    private func showCurrentURL() {
-        let url = (failedURL ?? webView?.url ?? asleep?.url)?.absoluteString ?? ""
-        addressField.stringValue = url == "about:blank" ? "" : url
+    private func showAddress(full: Bool) {
+        guard let url = failedURL ?? webView?.url ?? asleep?.url else { return addressField.stringValue = "" }
+        addressField.stringValue = full && url.absoluteString != "about:blank" ? url.absoluteString : displayName(for: url)
+    }
+
+    /// A thin line under the toolbar.
+    private func showProgress() {
+        guard let window = window, let webView = webView else { return }
+        progressLine.isHidden = !webView.isLoading
+        progressLine.layer?.backgroundColor = NSColor.controlAccentColor.cgColor
+        let area = window.contentLayoutRect
+        progressLine.frame = NSRect(x: 0, y: area.maxY - 3, width: area.width * CGFloat(webView.estimatedProgress), height: 3)
+    }
+
+    func showDownloads() {
+        downloadsItem.image = Downloads.shared.icon
+        guard let toolbar = window?.toolbar, !Downloads.shared.isEmpty,
+              !toolbar.items.contains(where: { $0.itemIdentifier == .downloads }) else { return }
+        toolbar.insertItem(withItemIdentifier: .downloads, at: toolbar.items.count - 1)
+    }
+
+    // MARK: Site icon
+
+    /// Never sends or keeps cookies, so asking for an icon says nothing about the user.
+    private static let iconSession: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpShouldSetCookies = false
+        configuration.httpCookieAcceptPolicy = .never
+        return URLSession(configuration: configuration)
+    }()
+
+    private func loadIcon() {
+        guard let webView = webView, let page = webView.url else { return }
+        let find = "(document.querySelector('link[rel~=icon]') || {}).href || location.origin + '/favicon.ico'"
+        webView.evaluateJavaScript(find) { [weak self] result, _ in
+            guard let url = (result as? String).flatMap(URL.init), ["https", "http", "data"].contains(url.scheme) else { return }
+            Tab.iconSession.dataTask(with: url) { data, response, _ in
+                let status = (response as? HTTPURLResponse)?.statusCode ?? 200
+                guard status == 200, let data = data, data.count < 500_000 else { return }
+                DispatchQueue.main.async {
+                    guard let self = self, self.webView?.url?.host == page.host, let image = NSImage(data: data) else { return }
+                    self.icon = (data, image)
+                    self.showTabTitle()
+                }
+            }.resume()
+        }
+    }
+
+    private func showTabTitle() {
+        guard let window = window else { return }
+        guard let icon = icon else { return window.tab.attributedTitle = nil }
+        let attachment = NSTextAttachment()
+        attachment.image = icon.image
+        attachment.bounds = NSRect(x: 0, y: -3, width: 14, height: 14)
+        let title = NSMutableAttributedString(attachment: attachment)
+        title.append(NSAttributedString(string: "  " + window.title))
+        window.tab.attributedTitle = title
+    }
+
+    // MARK: Session
+
+    private struct SavedWindow: Codable {
+        var frame: String
+        var selected: Int
+        var tabs: [Page]
+    }
+
+    /// Quitting closes the windows one by one: from then on the saved session must not change.
+    static var isQuitting = false
+
+    /// Remembers the open tabs for the next launch. Private windows are left out.
+    static func saveSession() {
+        if isQuitting { return }
+        var saved: [SavedWindow] = [], seen = Set<Tab>()
+        for tab in all where !tab.isPrivate && !seen.contains(tab) {
+            guard let window = tab.window else { continue }
+            let tabs = (window.tabGroup?.windows ?? [window]).compactMap { $0.windowController as? Tab }
+            seen.formUnion(tabs)
+            let open = tabs.filter { $0.currentPage != nil }
+            if open.isEmpty { continue }
+            let selected = open.firstIndex { !$0.isBehindAnotherTab } ?? 0
+            saved.append(SavedWindow(frame: window.frameDescriptor, selected: selected, tabs: open.map { $0.currentPage! }))
+        }
+        UserDefaults.standard.set(try? JSONEncoder().encode(saved), forKey: "session")
+    }
+
+    private var currentPage: Page? {
+        guard let url = failedURL ?? webView?.url ?? asleep?.url, ["http", "https"].contains(url.scheme) else { return nil }
+        return Page(url: url, title: window?.title ?? "")
+    }
+
+    /// Reopens the saved tabs asleep, so only the visible ones load.
+    static func restoreSession() {
+        guard let data = UserDefaults.standard.data(forKey: "session"),
+              let saved = try? JSONDecoder().decode([SavedWindow].self, from: data) else { return }
+        for window in saved {
+            let tabs = window.tabs.map(Tab.init(sleeping:))
+            guard tabs.indices.contains(window.selected), let front = tabs[window.selected].window else { continue }
+            front.setFrame(from: window.frame)
+            // Only the front tab is ever shown, since showing a tab wakes it. The others are slotted in around it.
+            front.makeKeyAndOrderFront(nil)
+            tabs[..<window.selected].forEach { front.addTabbedWindow($0.window!, ordered: .below) }
+            tabs[(window.selected + 1)...].reversed().forEach { front.addTabbedWindow($0.window!, ordered: .above) }
+            tabs[window.selected].wake()
+        }
+    }
+
+    private convenience init(sleeping page: Page) {
+        self.init()
+        startPage?.removeFromSuperview()
+        startPage = nil
+        asleep = (page.url, nil)
+        window?.title = page.title
+        showAddress(full: false)
     }
 
     private func showError(_ message: String, for url: URL?) {
@@ -243,10 +392,15 @@ extension Tab: NSWindowDelegate, NSUserInterfaceValidations {
         if window?.occlusionState.contains(.visible) == true { wake() } else { scheduleSleep() }
     }
 
+    func windowDidResignKey(_ notification: Notification) { suggestions.hide() }
+
     func windowWillClose(_ notification: Notification) {
         cancelSleep()
+        suggestions.hide()
         detach()
+        (asleep, failedURL) = (nil, nil)
         Tab.all.remove(self)
+        Tab.saveSession()
     }
 
     func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
@@ -254,6 +408,11 @@ extension Tab: NSWindowDelegate, NSUserInterfaceValidations {
         case #selector(back(_:)): 
             return webView?.canGoBack == true || (failedURL != nil && webView?.backForwardList.currentItem != nil)
         case #selector(forward(_:)): return webView?.canGoForward == true
+        case #selector(toggleFavorite(_:)):
+            let url = failedURL == nil ? webView?.url : nil
+            let isFavorite = url.map(Library.shared.isFavorite) == true
+            (item as? NSMenuItem)?.title = isFavorite ? "Remove from Favorites" : "Add to Favorites"
+            return url != nil
         case #selector(reloadPage(_:)), #selector(reloadOrStop(_:)): return webView != nil
         default: return true
         }
@@ -264,16 +423,17 @@ extension Tab: NSWindowDelegate, NSUserInterfaceValidations {
 
 private extension NSToolbarItem.Identifier {
     static let back = Self("back"), forward = Self("forward"), reload = Self("reload")
-    static let address = Self("address"), newTab = Self("newTab"), privacy = Self("privacy")
+    static let address = Self("address"), newTab = Self("newTab"), downloads = Self("downloads"), privacy = Self("privacy")
 }
 
 extension Tab: NSToolbarDelegate {
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.back, .forward, .reload] + (isPrivate ? [.privacy] : []) + [.space, .address, .space, .newTab]
+        [.back, .forward, .reload] + (isPrivate ? [.privacy] : []) + [.space, .address, .space]
+            + (Downloads.shared.isEmpty ? [] : [.downloads]) + [.newTab]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        toolbarDefaultItemIdentifiers(toolbar)
+        [.back, .forward, .reload, .privacy, .space, .address, .downloads, .newTab]
     }
 
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier,
@@ -292,6 +452,9 @@ extension Tab: NSToolbarDelegate {
         case .back: return button(item, "Back", "chevron.left", #selector(back(_:)))
         case .forward: return button(item, "Forward", "chevron.right", #selector(forward(_:)))
         case .reload: return button(reloadItem, "Reload", "arrow.clockwise", #selector(reloadOrStop(_:)))
+        case .downloads:
+            downloadsItem.menu = Downloads.shared.menu
+            return button(downloadsItem, "Downloads", "arrow.down.circle", nil)
         case .newTab: return button(item, "New Tab", "plus", #selector(newWindowForTab(_:)))
         case .privacy:
             item.label = "Private Window"
@@ -302,7 +465,7 @@ extension Tab: NSToolbarDelegate {
             return item
         case .address:
             item.label = "Address"
-            if #available(macOS 26, *) { item.view = glassCapsule(around: addressField) } else { item.view = addressField }
+            item.view = capsule(around: addressField)
             // Deprecated, but the only sizing that lets the field fill the toolbar without pushing out the buttons.
             let height: CGFloat
             if #available(macOS 26, *) { height = 36 } else { height = 28 }
@@ -317,60 +480,28 @@ extension Tab: NSToolbarDelegate {
 
 // MARK: - Address field
 
-private final class AddressField: NSTextField {
-    init() {
-        super.init(frame: .zero)
-        bezelStyle = .roundedBezel
-        cell?.usesSingleLineMode = true
-        cell?.isScrollable = true
-        cell?.sendsActionOnEndEditing = false
-        lineBreakMode = .byTruncatingTail
-        font = .systemFont(ofSize: 13)
-        controlSize = .large
-    }
-
-    required init?(coder: NSCoder) { fatalError("not used") }
-
-    /// The first click selects the whole address, unless the user dragged a selection.
-    override func mouseDown(with event: NSEvent) {
-        super.mouseDown(with: event)
-        if currentEditor()?.selectedRange.length == 0 { selectText(nil) }
-    }
-}
-
-/// Text fields don't become glass on their own, unlike toolbar buttons.
-@available(macOS 26, *)
-private func glassCapsule(around field: AddressField) -> NSView {
-    field.isBordered = false
-    field.drawsBackground = false
-    field.focusRingType = .none
-    field.translatesAutoresizingMaskIntoConstraints = false
-    let content = ClickToFocusView()
-    content.addSubview(field)
-    NSLayoutConstraint.activate([
-        field.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 14),
-        field.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -14),
-        field.centerYAnchor.constraint(equalTo: content.centerYAnchor),
-    ])
-    let glass = NSGlassEffectView()
-    glass.cornerRadius = 18
-    glass.contentView = content
-    return glass
-}
-
-/// Makes the capsule's padding clickable too, not only the line of text.
-private final class ClickToFocusView: NSView {
-    override func mouseDown(with event: NSEvent) { (subviews.first as? NSTextField)?.selectText(nil) }
-}
-
 extension Tab: NSTextFieldDelegate {
-    func controlTextDidChange(_ notification: Notification) { isTyping = true }
-    func controlTextDidEndEditing(_ notification: Notification) { isTyping = false }
+    func controlTextDidChange(_ notification: Notification) {
+        guard let field = notification.object as? AddressField else { return }
+        isTyping = true
+        suggestions.show(Library.shared.suggestions(for: field.stringValue), under: field.superview ?? field) { [weak self] in
+            self?.open($0.url)
+        }
+    }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
-        guard selector == #selector(NSResponder.cancelOperation(_:)) else { return false }
-        showCurrentURL()
-        window?.makeFirstResponder(webView)
+        switch selector {
+        case #selector(NSResponder.insertNewline(_:)):
+            if let url = destination(for: control.stringValue) { open(url) }
+        case #selector(NSResponder.moveDown(_:)), #selector(NSResponder.moveUp(_:)):
+            guard let page = suggestions.move(selector == #selector(NSResponder.moveDown(_:)) ? 1 : -1) else { return false }
+            control.stringValue = page.url.absoluteString
+            textView.moveToEndOfLine(nil)
+        case #selector(NSResponder.cancelOperation(_:)):
+            suggestions.hide()
+            if control === addressField { window?.makeFirstResponder(webView ?? startPage?.field) } else { control.stringValue = "" }
+        default: return false
+        }
         return true
     }
 }
@@ -424,7 +555,20 @@ extension Tab: WKNavigationDelegate {
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         // The error page itself commits as about:blank.
         if webView.url?.absoluteString != "about:blank" { failedURL = nil }
+        icon = nil
         refresh()
+        Tab.saveSession()
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard failedURL == nil, let url = webView.url else { return }
+        if !isPrivate {
+            // webView.title can still be empty at this point.
+            webView.evaluateJavaScript("document.title") { title, _ in
+                Library.shared.visited(url, title: title as? String ?? "")
+            }
+        }
+        loadIcon()
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {

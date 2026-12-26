@@ -33,3 +33,13 @@ private func search(_ text: String) -> URL? {
     parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
     return parts.url
 }
+
+/// What the address bar shows while not editing: the site's name, which is what tells a real site from a fake one.
+func displayName(for url: URL) -> String {
+    guard let host = url.host, url.scheme == "https" || url.scheme == "http" else {
+        return url.absoluteString == "about:blank" ? "" : url.absoluteString
+    }
+    let name = (host.hasPrefix("www.") ? String(host.dropFirst(4)) : host) + (url.port.map { ":\($0)" } ?? "")
+    let isLocal = ["localhost", "127.0.0.1", "::1"].contains(host)
+    return url.scheme == "https" || isLocal ? name : "Not Secure — \(name)"
+}

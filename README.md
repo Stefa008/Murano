@@ -6,14 +6,17 @@ A tiny web browser for macOS, built on the system WebKit. Liquid Glass on macOS 
 
 **Alpha.** Expect missing features and bugs.
 
-- Under 1 MB, no dependencies, Intel and Apple Silicon
-- Native macOS tabs, one bar for addresses and search (DuckDuckGo)
+- About 1 MB, no dependencies, Intel and Apple Silicon
+- Native macOS tabs with site icons, reopened when you come back
+- One bar for addresses and search (DuckDuckGo), with suggestions from your own history and favorites. Nothing you type is sent anywhere until you press Return
+- New tab page with your favorites (⌘D adds a page)
+- Download progress in the toolbar
 - Private windows
 - Two icons to choose from on first launch
 - Hidden tabs go to sleep after 10 minutes to free memory
 - Requires macOS 11.3 or later
 
-Not there yet: bookmarks, history, find in page, zoom, download progress, restoring tabs after quitting.
+Not there yet: find in page, zoom, a history window, extensions.
 
 ## Install
 

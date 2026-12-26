@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 rm -rf build
 mkdir -p build/Murano.app/Contents/MacOS build/Murano.app/Contents/Resources
 
-swiftc -swift-version 5 Sources/Address.swift Tests/main.swift -o build/tests
+swiftc -swift-version 5 Sources/Address.swift Sources/Library.swift Tests/main.swift -o build/tests
 build/tests
 
 compile() { swiftc -O -swift-version 5 -target "$1-apple-macosx11.3" Sources/*.swift -o "build/Murano-$1"; }
