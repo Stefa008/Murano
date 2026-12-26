@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Murano, a very small browser for your Mac</title>
+<meta name="description" content="A 1 MB open-source web browser for macOS, built on the system WebKit, with Liquid Glass on macOS 26 and later.">
+<meta name="color-scheme" content="light dark">
+<meta property="og:title" content="Murano">
+<meta property="og:description" content="A very small browser for your Mac.">
+<meta property="og:image" content="https://stefa008.github.io/Murano/start-light.jpg">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+:root {
+  --paper: #fff; --ink: #1c1740; --soft: #5c5780; --line: #dfddec; --link: #1757c2;
+  --glass: rgb(255 255 255 / .38); --rim: rgb(255 255 255 / .85); --shade: rgb(28 23 64 / .22);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #0e0b24; --ink: #f3f1ff; --soft: #aea9d0; --line: #322b5c; --link: #6fd6ea;
+    --glass: rgb(42 35 80 / .4); --rim: rgb(255 255 255 / .28); --shade: rgb(0 0 0 / .5);
+  }
+}
+* { box-sizing: border-box; margin: 0; }
+body {
+  background: var(--paper); color: var(--ink);
+  font: 1.0625rem/1.55 -apple-system, system-ui, sans-serif;
+}
+.wrap { width: min(1120px, 100% - 2.5rem); margin-inline: auto; }
+a { color: var(--link); text-underline-offset: .2em; }
+:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; border-radius: 6px; }
+h1, h2 { font-family: ui-rounded, system-ui, sans-serif; text-wrap: balance; }
+h1 { font-size: clamp(2.7rem, 6.6vw, 5rem); line-height: 1.02; letter-spacing: -.03em; font-weight: 700; }
+h2 { font-size: clamp(1.7rem, 3.2vw, 2.4rem); line-height: 1.15; letter-spacing: -.015em; font-weight: 700; }
+img { display: block; width: 100%; height: auto; }
+section { padding-top: clamp(4.5rem, 10vw, 8rem); }
+
+nav { display: flex; align-items: center; justify-content: space-between; padding-block: 1.25rem; }
+nav .name { display: flex; align-items: center; gap: .5rem; font: 700 1.2rem ui-rounded, system-ui, sans-serif; }
+nav img { width: 40px; }
+nav .links { display: flex; gap: 1.5rem; }
+nav a { color: var(--ink); }
+.intro { padding-block: clamp(2.5rem, 7vw, 5.5rem) clamp(3rem, 6vw, 5rem); max-width: min(36rem, 52%); }
+.intro p { margin-top: 1.25rem; color: var(--soft); max-width: 31rem; }
+.intro .lead { font-size: 1.25rem; line-height: 1.45; color: var(--ink); }
+.download {
+  display: inline-block; margin-top: 2rem; padding: .8rem 1.6rem; border-radius: 99px;
+  background: var(--ink); color: var(--paper); font-weight: 600; text-decoration: none;
+}
+.download:hover { background: var(--link); }
+.intro .note { font-size: .9375rem; margin-top: 1rem; }
+
+/* The two glass canes of the app icon, passing behind the window. */
+.stage { position: relative; }
+.canes { position: absolute; z-index: -1; right: 0; bottom: calc(100% - 4.5rem); width: min(530px, 43vw); }
+.canes path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.canes .cane { stroke-width: 128; }
+.canes .shine { stroke: #fff; stroke-opacity: .4; stroke-width: 12; }
+.canes g { opacity: .92; }
+.window {
+  padding: clamp(6px, 1.2vw, 14px); border-radius: clamp(14px, 2.6vw, 32px);
+  background: var(--glass); border: 1px solid var(--rim); box-shadow: 0 30px 70px -20px var(--shade);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5);
+}
+.window img { border-radius: clamp(8px, 1.7vw, 20px); }
+
+dl.facts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 2.25rem clamp(2rem, 6vw, 5rem); margin-top: 2.5rem; }
+.facts dt { font-weight: 650; font-size: 1.1875rem; }
+.facts dd { color: var(--soft); margin-top: .3rem; max-width: 30rem; }
+figcaption { color: var(--soft); font-size: .9375rem; margin-top: 1rem; }
+figure .shot { border-radius: clamp(8px, 1.7vw, 20px); border: 1px solid var(--line); }
+.split { display: grid; grid-template-columns: 5fr 6fr; gap: clamp(2rem, 6vw, 5rem); align-items: center; }
+.split p { color: var(--soft); margin-top: 1rem; }
+.split .shot { border-radius: 14px; border: 1px solid var(--line); }
+
+.keys { columns: 2; column-gap: clamp(2rem, 6vw, 5rem); margin-top: 2rem; }
+.keys div { display: flex; justify-content: space-between; gap: 1rem; padding-block: .6rem; border-bottom: 1px solid var(--line); break-inside: avoid; }
+.keys dd { color: var(--soft); white-space: nowrap; }
+.install ol { margin-top: 1.5rem; padding-left: 1.4rem; max-width: 42rem; }
+.install li { padding-left: .4rem; margin-top: .9rem; }
+.install p { margin-top: 1rem; color: var(--soft); max-width: 42rem; }
+.install ul { margin-top: .5rem; padding-left: 1.2rem; color: var(--soft); }
+footer { margin-top: clamp(4.5rem, 10vw, 8rem); padding-block: 2rem 3rem; border-top: 1px solid var(--line); color: var(--soft); font-size: .9375rem; }
+footer p { max-width: 46rem; }
+footer p + p { margin-top: .5rem; }
+
+@media (max-width: 760px) {
+  .canes { width: 270px; bottom: calc(100% - 3rem); }
+  .intro { max-width: none; padding-bottom: 15rem; }
+  dl.facts, .split { grid-template-columns: 1fr; }
+  .keys { columns: 1; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <nav>
+      <span class="name"><img src="icon.svg" alt="" width="40" height="40">Murano</span>
+      <span class="links"><a href="#install">Install</a><a href="https://github.com/Stefa008/Murano">GitHub</a></span>
+    </nav>
+    <div class="intro">
+      <h1>A very small browser for your Mac</h1>
+      <p class="lead">Murano uses the WebKit already inside macOS, so the whole download is about 1 MB. It has Liquid Glass on macOS 26 and later, and the classic look back to Big Sur.</p>
+      <a class="download" href="https://github.com/Stefa008/Murano/releases/download/v0.3.0/Murano-0.3.0-alpha.dmg">Download for Mac</a>
+      <p class="note">Version 0.3.0 alpha, for macOS 11.3 or later. Expect bugs: so far it has only been tested on macOS 27.</p>
+    </div>
+    <div class="stage">
+      <svg class="canes" viewBox="234 262 556 504" aria-hidden="true">
+        <defs>
+          <linearGradient id="warm" x2="0" y2="1"><stop stop-color="#ffc04d"/><stop offset="1" stop-color="#ff4f5e"/></linearGradient>
+          <linearGradient id="cool" x2="0" y2="1"><stop stop-color="#35e0d8"/><stop offset="1" stop-color="#1c6cf0"/></linearGradient>
+        </defs>
+        <g><path class="cane" stroke="url(#warm)" d="M300 700V395Q300 330 352 372L586 578"/><path class="shine" d="M294 690V385Q294 320 346 362L580 568"/></g>
+        <g><path class="cane" stroke="url(#cool)" d="M724 700V395Q724 330 672 372L438 578"/><path class="shine" d="M718 690V385Q718 320 666 362L432 568"/></g>
+      </svg>
+    <div class="window">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="start-dark.jpg">
+        <img src="start-light.jpg" width="1600" height="1000" alt="A new tab in Murano, with a glass search field and eight favorite sites">
+      </picture>
+    </div>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section>
+    <h2>Small, with what a browser needs</h2>
+    <dl class="facts">
+      <div><dt>Tabs that sleep</dt><dd>Hidden tabs go to sleep to free memory. When you reopen Murano, your tabs come back.</dd></div>
+      <div><dt>One bar for everything</dt><dd>Type an address or a search. Suggestions come from your own history and favorites, and nothing is sent until you press Return.</dd></div>
+      <div><dt>Fewer ads and trackers</dt><dd>Common ones are blocked from the start. If a site breaks, turn blocking off just for that site.</dd></div>
+      <div><dt>Private windows</dt><dd>History and cookies are forgotten when you close them. Your regular history stays on your Mac.</dd></div>
+    </dl>
+  </section>
+
+  <section>
+    <h2>The page gets the space</h2>
+    <figure style="margin-top:2rem">
+      <img class="shot" src="page.jpg" width="1600" height="1000" loading="lazy" alt="The Venetian glass article on Wikipedia, with find on page open">
+      <figcaption>Find on page, open on Wikipedia’s article about Venetian glass.</figcaption>
+    </figure>
+  </section>
+
+  <section class="split">
+    <div>
+      <h2>Settings that fit in one window</h2>
+      <p>Choose your search engine, where downloads go, when tabs sleep and which of the two app icons you like.</p>
+      <p>Murano doesn’t have extensions, saved passwords, passkeys or sync.</p>
+    </div>
+    <img class="shot" src="settings.jpg" width="910" height="734" loading="lazy" alt="The Settings window">
+  </section>
+
+  <section>
+    <h2>Keyboard shortcuts</h2>
+    <dl class="keys">
+      <div><dt>New tab</dt><dd>⌘T</dd></div>
+      <div><dt>Reopen closed tab</dt><dd>⇧⌘T</dd></div>
+      <div><dt>Go to a tab</dt><dd>⌘1 to ⌘9</dd></div>
+      <div><dt>New private window</dt><dd>⇧⌘N</dd></div>
+      <div><dt>Address bar</dt><dd>⌘L</dd></div>
+      <div><dt>Find on page</dt><dd>⌘F</dd></div>
+      <div><dt>Add to favorites</dt><dd>⌘D</dd></div>
+      <div><dt>History</dt><dd>⌘Y</dd></div>
+      <div><dt>Copy address</dt><dd>⇧⌘C</dd></div>
+      <div><dt>Zoom</dt><dd>⌘+ ⌘− ⌘0</dd></div>
+    </dl>
+  </section>
+
+  <section class="install" id="install">
+    <h2>Install</h2>
+    <ol>
+      <li>Open the disk image and drag Murano to Applications.</li>
+      <li>Open Murano. macOS blocks it the first time, because Apple has not checked this app.</li>
+      <li>Allow it:
+        <ul>
+          <li><strong>macOS 15 and later:</strong> go to System Settings, then Privacy &amp; Security, and click Open Anyway.</li>
+          <li><strong>macOS 11 to 14:</strong> Control-click the app, choose Open, then Open again.</li>
+        </ul>
+      </li>
+    </ol>
+    <p>If you’d rather build it yourself, the <a href="https://github.com/Stefa008/Murano#build">source is on GitHub</a>.</p>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Murano is free and open source under the <a href="https://github.com/Stefa008/Murano/blob/main/LICENSE">MIT license</a>.</p>
+    <p>One screenshot shows <a href="https://en.wikipedia.org/wiki/Venetian_glass">Venetian glass</a> from Wikipedia, <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>. Site icons belong to their owners.</p>
+  </div>
+</footer>
+</body>
+</html>
